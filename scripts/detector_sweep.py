@@ -89,7 +89,8 @@ def main() -> int:
             d = pd.concat(frames, ignore_index=True)
             d["static"] = fixed_tree.query(d[["x", "y"]].to_numpy(), distance_upper_bound=60)[0] < 60
         d = d[~d["static"].astype(bool)]
-        found = set(zip(d["scene"], d["mmsi"].dropna().astype("int64")))
+        paired = d.dropna(subset=["mmsi"])
+        found = set(zip(paired["scene"], paired["mmsi"].astype("int64")))
         t = truth.assign(found=[(s, int(m)) in found for s, m in zip(truth["scene"], truth["mmsi"])])
         tp, fp, fn = int(d["mmsi"].notna().sum()), int(d["mmsi"].isna().sum()), int((~t["found"]).sum())
         P, R = tp / max(tp + fp, 1), tp / max(tp + fn, 1)
@@ -138,7 +139,7 @@ def main() -> int:
     fig.savefig(out / "sweep_pr.png", dpi=110)
     L = ["| k | precision | recall | F1 | false alarms / 1000 km² |", "|---|---|---|---|---|"]
     L += [f"| {k} | {100 * r['precision']:.1f} | {100 * r['recall']:.1f} | {r['F1']:.3f} | "
-          f"{r['false_alarms_per_1000km2']:.1f} |" for k, r in res.items() if "precision" in r]
+          f"{r['false_alarms_per_1000km2']:.1f} |" for k, r in res.items() if isinstance(r, dict) and "precision" in r]
     (out / "sweep.md").write_text("\n".join(L) + "\n\n" + json.dumps(res["end_to_end_k12"], indent=1) + "\n")
     print(json.dumps(res["end_to_end_k12"], indent=1))
     print(json.dumps(res["12"]["recall_by_shore_distance"], indent=1))

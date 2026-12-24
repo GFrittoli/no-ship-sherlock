@@ -2820,3 +2820,13 @@ chance alone.
 - False alarms per 1 000 km²: detections without AIS / covered sea area summed over the 9 images × 1 000.
 - End to end: each open-sea AIS ship gets the seed-averaged "right class" and "length within 20%" of its chip, or 0 if it was not
   detected or has no chip.
+
+**Fix (same day).** The first version zipped the full scene column with the MMSI column after `dropna()`, which misaligned them
+and halved the recall. It now drops unpaired rows from the whole table first. Check: at k = 12 it gives exactly the
+`detection_metrics.py` numbers for the validation dates (P 63.3%, R 85.0%).
+
+![Detector sweep](figures/detector_sweep_v2.png)
+
+**Figure.** CFAR threshold sweep on the 9 validation images. x: recall (share of open-sea AIS ships detected); y: precision (share
+of non-fixed detections paired with AIS; a lower bound, since ships without AIS count as false alarms). Each dot is one k from 8 to 16.
+Raising k removes false alarms (12.7 → 2.9 per 1 000 km²) and loses few AIS ships (86.7% → 81.5%).
