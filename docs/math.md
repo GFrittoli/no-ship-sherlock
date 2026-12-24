@@ -1195,3 +1195,16 @@ vessels only.
 - **Grouped cross-validation for tuning:** the training dates are split into 3 folds of whole dates; each hyperparameter trial
   trains on 2 folds and is scored on the third, 3 times. Validation dates never take part, so validation scores stay usable for
   comparing model families.
+
+## 37. Class weights and stated probabilities: the prior correction
+
+Training with class weights w_k = N/(K n_k) is equivalent to training on a data set where every class is equally common. The model's
+probabilities then estimate p_bal(k | x) ∝ w_k·p(k | x) (Bayes' rule with flat priors instead of the real ones), so rare classes are
+over-stated: the self-supervised ResNet gives Tanker 33% on average on validation, where 20% of the ships are tankers. Undoing it:
+p(k | x) = (p_bal(k | x)/w_k) / Σ_j (p_bal(j | x)/w_j). The top choice may change (towards common classes), so balanced accuracy
+uses the uncorrected argmax; the correction is for the stated probabilities (log-loss, Brier, ECE, conformal sets).
+
+On the November validation ships (date-cluster bootstrap), for the old self-supervised ResNet: log-loss 0.98 → 0.99, Brier
+0.53 → 0.50, ECE 8.5% → 8.9%. For the networks the correction barely helps (unlike the linear model, where it restores the
+unweighted values), because their error is over-confidence on whichever class they pick rather than a shifted prior; temperature
+scaling, planned in v2, addresses that. Both are reported.

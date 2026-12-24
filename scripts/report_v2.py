@@ -30,7 +30,7 @@ from straitwatch.evaluate import (benjamini_hochberg, cluster_draw, full_scores,
 from straitwatch.splits import CALIBRATION, VALIDATION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-HEAD = ["macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "mcc", "log_loss", "ece", "length_mdape",
+HEAD = ["macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "mcc", "log_loss", "log_loss_prior_corrected", "brier", "brier_prior_corrected", "ece", "ece_prior_corrected", "length_mdape",
         "length_median_abs_m", "length_bias_m"]
 
 
@@ -43,7 +43,8 @@ def load(tag):
 
 
 def fmt(k, s):
-    pct = k in ("macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "length_mdape", "ece")
+    pct = k in ("macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "length_mdape",
+                "ece", "ece_prior_corrected")
     f = (lambda v: f"{100 * v:.1f}") if pct else (lambda v: f"{v:.2f}")
     return f"{f(s['mean'])} ± {f(s['seed_sd'])} [{f(s['ci95'][0])}, {f(s['ci95'][1])}]"
 
@@ -86,6 +87,8 @@ def main() -> int:
     trn = ~np.isin(tr["date"], VALIDATION + CALIBRATION)
     train_mmsi = tr["mmsi"][trn]
     majority = int(np.bincount(tr["cls"][trn]).argmax())
+    n_k = np.bincount(tr["cls"][trn], minlength=len(CLASSES))
+    class_w = n_k.sum() / (len(CLASSES) * n_k)            # the weights used in training
     runs = {t: load(t) for t in args.tags}
     rep = {"runs": {}, "comparisons": {}}
     for t, r in runs.items():
@@ -96,6 +99,16 @@ def main() -> int:
             _, summ = summarise_full(r["y"][m], r["true_len"][m], [p[m] for p in r["preds"]],
                                      [ln[m] for ln in r["lens"]], probs, groups=r["date"][m],
                                      n_boot=args.bootstrap, majority=majority)
+            if probs is not None:
+                # Prior correction: training with class weights w_k inflates rare classes'
+                # probabilities by w_k; divide by w_k and renormalise (math.md §37).
+                pc = probs / class_w
+                pc /= pc.sum(-1, keepdims=True)
+                _, sc = summarise_full(r["y"][m], r["true_len"][m], [p[m] for p in r["preds"]],
+                                       [ln[m] for ln in r["lens"]], pc, groups=r["date"][m],
+                                       n_boot=args.bootstrap)
+                for k in ("log_loss", "brier", "ece"):
+                    summ[f"{k}_prior_corrected"] = sc[k]
             per = [per_class_prf(r["y"][m], p[m], classes=range(len(CLASSES))) for p in r["preds"]]
             rep["runs"][t][sub] = {"n_chips": int(m.sum()), "n_dates": len(set(r["date"][m])),
                                    "n_vessels": len(set(r["mmsi"][m])), "summary": summ,

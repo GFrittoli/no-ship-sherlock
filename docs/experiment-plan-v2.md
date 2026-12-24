@@ -122,4 +122,8 @@ classes, resolution and areas differ: it will be stated as such.
   accuracy 0.55, so the networks must be shown to beat it. Added comparison 7: logreg5 vs self-supervised ResNet.
 * 2026-12-24 (amendment): every report also gives **accuracy minus the always-Cargo rate**, with the same date-cluster
   bootstrap, since plain accuracy is not established as better than the majority rule.
+* 2026-12-24, before any v2 result: `ladder_logreg5` already enters length and width as logarithms (`log_length`, `log_width`),
+  the version found better in vessel-grouped cross-validation (balanced accuracy 0.58 vs 0.55 linear). No change needed.
+* 2026-12-24, before any v2 result (amendment): every report gives log-loss, Brier and ECE both as trained and after the
+  **prior correction** for class weights (p_k / w_k, renormalised), next to temperature scaling (§5).
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
