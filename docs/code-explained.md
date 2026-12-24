@@ -2738,3 +2738,28 @@ with a 10 000-draw cluster bootstrap over dates, and appends a log line with the
   `outputs/tuning/<family>.jsonl`, and deletes the fold runs.
 - `report_v2.py`: every score for all / new / seen vessels, per class, and the paired comparisons (same resampled dates for both
   models), with McNemar and the BH decision, into `outputs/runs/report_<name>.md/.json`.
+
+## 49. Reading SLC images: `src/straitwatch/slc.py`, `scripts/slc_chips.py`
+
+- `open_subswaths(zip, pol)` reads, for each of the 3 sub-swaths, the annotation XML (bursts with their start time and valid
+  samples per line, the ~200-point geolocation grid, line interval, range sampling rate), the calibration XML (sigmaNought A per
+  range pixel, averaged over azimuth) and the name of the measurement TIFF. The TIFF is stored uncompressed inside the zip, so
+  `rasterio` reads any window straight from `/vsizip/...` in milliseconds.
+- `_tag` finds `<tag ...>text</tag>`; the `(?: [^>]*)?` part allows attributes like `count="1519"`.
+- `LinearNDInterpolator(lonlat, [azimuth time, slant-range time])` triangulates the grid points and interpolates linearly inside each
+  triangle: (lon, lat) → times. Times are seconds since 2000 (`_t`); float64 keeps ~0.1 µs precision, far below the 2 ms line interval.
+- `locate`: sample = (slant-range time − time of sample 0) × sampling rate; for each burst, line = (azimuth time − burst start) / line
+  interval; valid only inside the burst's valid samples; among overlapping bursts, the largest distance to a burst edge wins.
+- `read` uses `boundless=True` (zeros outside the image) and divides the complex numbers by A, so |c|² = σ0 and the phase is kept.
+- `recentre` smooths the power with a 3 × 9 box (lines are ~14 m, samples ~2.3 m, so 9 samples ≈ 3 lines in metres) and moves to the
+  brightest spot near the centre: the grid interpolation is good to ~10 samples, the ship is then centred exactly.
+- `slc_chips.py` cuts a 128 × 512 complex window (VV, VH) for every AIS-paired moving ship of the GRD image of the same date (same ships
+  as the GRD chips; keys `grd_scene/row/col` join them), skips windows that are > 20% outside valid burst data, saves them, re-opens
+  the file to check it (count, finite, non-zero) and only then deletes the SLC zip (approved for the 10 pilot images), logging each
+  deletion in `logs/slc_deletions.jsonl`.
+
+![SLC vs GRD](figures/slc_vs_grd_examples.png)
+
+**Figure.** Four of the longest ships of 2026-08-03. Top: SLC VV intensity (dB, −25 to +10), lines = azimuth (~14 m), columns = slant
+range (~2.3 m, ~3.7 m on the ground), stretched so metres are square; the image is mirrored relative to GRD (radar geometry, not
+north-up). Bottom: the same ships in GRD VV σ0 (10 m pixels, north up). Wakes and the hull outline are sharper in SLC.
