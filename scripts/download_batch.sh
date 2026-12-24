@@ -2,7 +2,9 @@
 # Download a batch of Sentinel-1 scenes and their DMA AIS days, never letting the
 # disk drop below a safety margin.
 #
-#   scripts/download_batch.sh data/processed/s1_catalog_batch4.csv [MIN_FREE_GB] [AIS_STREAMS]
+#   scripts/download_batch.sh data/processed/s1_catalog_batch4.csv [MIN_FREE_GB] [AIS_STREAMS] [OUT_DIR]
+#   (OUT_DIR default data/raw/s1; e.g. data/raw/s1_slc for SLC products, which must not mix
+#   with the GRD images that scripts/process_scenes.py reads)
 #
 # - Sentinel-1: one scene at a time (scripts/download_s1.py). Before each, the free
 #   space must be at least MIN_FREE_GB (default 50) plus the scene's size, else stop.
@@ -13,7 +15,7 @@
 # Logs: logs/batch_s1.log and logs/batch_ais_<n>.log. Stops cleanly when the margin is hit.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-CATALOG="$1"; MIN_FREE_GB="${2:-50}"; STREAMS="${3:-2}"
+CATALOG="$1"; MIN_FREE_GB="${2:-50}"; STREAMS="${3:-2}"; OUT_DIR="${4:-data/raw/s1}"
 mkdir -p logs
 
 free_gb() { df --output=avail -BG . | tail -1 | tr -dc '0-9'; }
@@ -39,13 +41,13 @@ done
 # Sentinel-1 scenes, one at a time, skipping those already downloaded.
 python -c "import pandas as pd,sys; c=pd.read_csv(sys.argv[1]); print('\n'.join(f'{r.name} {r.start_utc[:10]} {r.size_gb}' for r in c.itertuples()))" "$CATALOG" |
 while read -r name day size; do
-  if [[ -f "data/raw/s1/${name%.SAFE}.SAFE.zip" ]]; then continue; fi
+  if [[ -f "${OUT_DIR}/${name%.SAFE}.SAFE.zip" ]]; then continue; fi
   need=$(python -c "import math; print(math.ceil($size) + $MIN_FREE_GB)")
   if (( $(free_gb) < need )); then
     echo "$(date +%T) STOP: $(free_gb) GB free, need ${need} GB for $name"; break
   fi
   echo "$(date +%T) $name ($size GB), $(free_gb) GB free"
-  python scripts/download_s1.py "$day" --catalog "$CATALOG" || echo "$(date +%T) FAILED S1 $day"
+  python scripts/download_s1.py "$day" --catalog "$CATALOG" --out-dir "$OUT_DIR" || echo "$(date +%T) FAILED S1 $day"
 done >> logs/batch_s1.log 2>&1
 
 wait

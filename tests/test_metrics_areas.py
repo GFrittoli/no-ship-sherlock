@@ -21,3 +21,12 @@ def test_areas_keep_training_paths():
     assert a.s1.as_posix().endswith("data/processed/s1") and a.suffix == ""
     g = get_area("great_belt")
     assert g.s1.as_posix().endswith("data/processed/great_belt/s1") and g.suffix == "_great_belt"
+
+
+def test_cluster_draw_keeps_whole_groups():
+    from straitwatch.evaluate import cluster_draw
+    groups = np.array(["a", "a", "b", "b", "b", "c"])
+    i = cluster_draw(np.random.default_rng(0), groups)
+    for g in set(groups[i]):
+        # every drawn group appears with all its members, a whole number of times
+        assert np.sum(groups[i] == g) % np.sum(groups == g) == 0

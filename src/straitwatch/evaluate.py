@@ -39,14 +39,27 @@ def scores_of(y, pred, true_len, pred_len) -> dict[str, float]:
             "length_mae_median": float(np.median(np.abs(pred_len - true_len)))}
 
 
-def summarise(y, true_len, preds, lens, n_boot: int = 2000, seed: int = 0):
-    """Per-seed scores and their summary (mean, seed sd, 95% bootstrap interval)."""
+def cluster_draw(rng, groups) -> np.ndarray:
+    """One cluster-bootstrap resample: draw whole groups (e.g. dates) with replacement
+    and keep all their items (audit §4: ships on one date share weather and orbit)."""
+    labels, inv = np.unique(groups, return_inverse=True)
+    members = [np.flatnonzero(inv == g) for g in range(len(labels))]
+    pick = rng.integers(0, len(labels), len(labels))
+    return np.concatenate([members[g] for g in pick])
+
+
+def summarise(y, true_len, preds, lens, n_boot: int = 2000, seed: int = 0, groups=None):
+    """Per-seed scores and their summary (mean, seed sd, 95% bootstrap interval).
+
+    groups: optional cluster label per ship (e.g. its date); then whole clusters are
+    resampled instead of single ships.
+    """
     per_seed = [scores_of(y, p, true_len, ln) for p, ln in zip(preds, lens)]
     names = list(per_seed[0])
     rng = np.random.default_rng(seed)
     boot = {k: [] for k in names}
     for _ in range(n_boot):
-        i = rng.integers(0, len(y), len(y))
+        i = rng.integers(0, len(y), len(y)) if groups is None else cluster_draw(rng, groups)
         s = [scores_of(y[i], p[i], true_len[i], ln[i]) for p, ln in zip(preds, lens)]
         for k in names:
             boot[k].append(np.mean([x[k] for x in s]))

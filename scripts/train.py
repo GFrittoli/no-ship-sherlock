@@ -227,9 +227,11 @@ def main() -> int:
             lens_ca.append(lc)
         per_seed.append(scores_of(y_te, pred, true_len, pred_len))
         print(f"  seed {seed}: " + ", ".join(f"{k} {v:.3f}" for k, v in per_seed[-1].items()))
+        # Every seed's weights (audit §7: never keep only one), for scripts/evaluate_test.py.
+        (PROJECT_ROOT / "models" / args.tag).mkdir(parents=True, exist_ok=True)
+        torch.save(model.state_dict(), PROJECT_ROOT / f"models/{args.tag}/seed{seed}.pt")
         if hist0 is None:
             hist0 = hist
-            (PROJECT_ROOT / "models").mkdir(exist_ok=True)
             torch.save(model.state_dict(), PROJECT_ROOT / f"models/shipnet_{args.tag}.pt")
 
     # Simple rules (need no learning), then scores with error bars (math.md §25).
@@ -260,6 +262,11 @@ def main() -> int:
         print(f"\nHOLD-OUT STRAIT ({args.holdout}, {len(h['cls'])} ships): "
               + ", ".join(f"{k} {v['mean']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}]"
                           for k, v in holdout.items()))
+    json.dump({"arch": args.arch, "channels": args.channels, "scalars": bool(args.scalars),
+               "scalar_mu": mu.tolist() if args.scalars else None,
+               "scalar_sd": sd.tolist() if args.scalars else None, "seeds": args.seeds,
+               "in_ch": int(X.shape[1]), "chips": args.chips},
+              open(PROJECT_ROOT / f"models/{args.tag}/recipe.json", "w"), indent=1)
     json.dump({"tag": args.tag, "chips": args.chips, "holdout_chips": args.holdout,
                "holdout_summary": holdout, "class_weights": args.class_weights,
                "augment": args.augment, "train_dates_frac": args.train_dates_frac,

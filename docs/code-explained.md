@@ -2698,3 +2698,25 @@ of test images).
 
 `download_batch.sh` takes a 4th argument, the output folder (`data/raw/s1_slc` for the SLC pilot), so SLC products never land
 among the GRD images that `process_scenes.py` reads.
+
+## 47. Cluster bootstrap, all seeds saved, `scripts/evaluate_test.py`
+
+```python
+def cluster_draw(rng, groups):
+    labels, inv = np.unique(groups, return_inverse=True)
+    members = [np.flatnonzero(inv == g) for g in range(len(labels))]
+    pick = rng.integers(0, len(labels), len(labels))
+    return np.concatenate([members[g] for g in pick])
+```
+`np.unique(..., return_inverse=True)` numbers the groups (dates) 0, 1, 2… and gives each ship its group number; `members[g]` lists
+the ships of group g. A resample draws as many groups as there are, with replacement, and takes all ships of each. `summarise(...,
+groups=dates)` uses it, so error bars account for ships of one date sharing the weather (audit §4).
+
+`train.py` now saves every seed (`models/<tag>/seed<s>.pt`) and `models/<tag>/recipe.json` (architecture, layers, the training
+mean/sd of the scalars, the chips file), everything needed to rebuild the model later.
+
+`evaluate_test.py` is the only script allowed to read sealed chips. Before scoring it checks: `splits.toml` is frozen; `git merge-base
+--is-ancestor protocol-v1 HEAD` (the code contains the protocol tag); no uncommitted changes in src/scripts/configs; the chips file
+contains only sealed dates; the model was not already scored on that set (`outputs/test_access_log.jsonl`, unless `--force`, which is
+itself logged). It predicts in batches of 256, scores all ships, new vessels (MMSI not in the model's training chips) and seen vessels
+with a 10 000-draw cluster bootstrap over dates, and appends a log line with the commit and the SHA-256 of every weight file.

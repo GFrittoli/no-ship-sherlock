@@ -23,6 +23,9 @@ def main() -> int:
     parser.add_argument("start", type=date.fromisoformat, help="first day, YYYY-MM-DD")
     parser.add_argument("--end", type=date.fromisoformat, help="last day (inclusive)")
     parser.add_argument("--config", default=str(PROJECT_ROOT / "configs" / "dma_ais.toml"))
+    parser.add_argument("--holdout-only", action="store_true",
+                        help="days whose training-area file exists but a hold-out area's is "
+                             "missing: download again and filter only the hold-out areas")
     parser.add_argument("--delete-zip", action="store_true",
                         help="delete each raw zip after filtering to save disk space")
     args = parser.parse_args()
@@ -35,13 +38,17 @@ def main() -> int:
 
     day, end = args.start, args.end or args.start
     while day <= end:
-        if (processed_dir / f"aisdk-{day:%Y-%m-%d}.parquet").exists():
+        fname = f"aisdk-{day:%Y-%m-%d}.parquet"
+        holdouts = {k: h for k, h in cfg.get("holdout", {}).items()
+                    if not (PROJECT_ROOT / h["processed_dir"] / fname).exists()}
+        if (processed_dir / fname).exists() and not (args.holdout_only and holdouts):
             logging.info("Already filtered: %s", day)
             day += timedelta(days=1)
             continue
         zip_path = download_day(cfg["source"]["base_url"], day, raw_dir)
-        filter_day(zip_path, cfg["aoi"], processed_dir)
-        for name, h in cfg.get("holdout", {}).items():
+        if not (processed_dir / fname).exists():
+            filter_day(zip_path, cfg["aoi"], processed_dir)
+        for name, h in holdouts.items():
             # Same zip, another strait, saved separately (never used for training).
             aoi = {k: h[k] for k in ("lat_min", "lat_max", "lon_min", "lon_max")}
             filter_day(zip_path, aoi, PROJECT_ROOT / h["processed_dir"])
