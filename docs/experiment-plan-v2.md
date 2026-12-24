@@ -1,0 +1,113 @@
+# Experiment plan v2: retraining on the enlarged data, and the SLC pilot
+
+Written 2026-12-24, **before** any of these runs. It fixes the full evaluation (metrics, baselines, ablations, seeds,
+uncertainty, significance tests) in advance, so the first result is reported with all of it. It works inside the frozen
+protocol (docs/evaluation-protocol.md, tag `protocol-v1`): every number below is a **validation** number; the sealed test is
+scored once, later, by `scripts/evaluate_test.py`. Gaps from docs/research-practice-audit.md are closed where they affect these
+runs (§10 lists what stays open). Changes to this plan after a result is seen are recorded in §11 with the date and the reason.
+
+## 1. Data
+
+| split | dates | ships (expected) |
+|---|---|---|
+| train | 30 Aug–Oct 2026 dates + 29 odd-month dates (Nov 2025, Jan, Mar, May, Jul 2026) | ~1 700 |
+| calibration | 7 October 2026 dates | 170 |
+| validation | 9 November 2026 dates | 198 |
+| sealed | even months 2025-12..2026-06, Great Belt | not touched |
+
+Chips: `make_chips.py --source s0 --pols vv vh --norm absolute` (sealed dates are excluded by the script). Unlabelled pool for
+self-supervised pretraining: `make_unlabelled_chips.py` on training dates only (expected ~6 000 chips).
+
+## 2. Models (every one is reported, not only the winner)
+
+No learning: majority class, chance, length rule (depth-2 tree on length). Classical, on the 9 hand-made features: logistic
+regression, **k-nearest neighbours** (new: also a memorisation probe, §5), random forest, gradient boosting. Networks: small CNN,
+ResNet-18 from random weights, from ImageNet, and self-supervised (SimCLR on the enlarged pool).
+
+## 3. Hyperparameter tuning (equal budget, audit §6)
+
+* Search spaces and budget are written in `configs/search_v2.toml` before any trial: **12 random trials per family** for
+  logistic regression, kNN, forest, boosting, small CNN and self-supervised ResNet-18.
+* Each trial is scored by **grouped 3-fold cross-validation over training dates** (each fold holds out whole dates), on
+  macro-F1, single seed. Validation is **not** used for tuning, so validation numbers stay honest for comparing families.
+* ResNet-18 scratch and ImageNet reuse the self-supervised run's tuned settings (they are ablations of the starting weights).
+* Every trial is logged in `outputs/tuning/<family>.jsonl`.
+
+## 4. Final runs
+
+5 seeds per model, `--deterministic`, all seed weights saved (`models/<tag>/seed*.pt` + `recipe.json`), a manifest per run (git
+commit, dirty flag, SHA-256 of the chips file and configs, arguments, library and GPU versions, times). Run folders are never
+overwritten (tags end in `_v2`).
+
+## 5. Metrics (all of them, every run)
+
+**Type:** accuracy, balanced accuracy, **macro-F1 (primary)**, per-class precision / recall / F1, MCC, Cohen's κ, log-loss,
+Brier score, ECE (15 bins), confusion matrix as counts, row and column fractions.
+**Length:** median and mean absolute error, RMSE, bias (mean signed error), **median absolute percentage error (primary)**, R²,
+errors by length band (< 50, 50–100, 100–200, > 200 m).
+**Vessels:** every score for all ships, **new vessels** (MMSI not in training; headline) and seen vessels. A kNN that does much
+better on seen than on new vessels measures memorisation.
+**Calibration:** reliability diagram; temperature scaling fitted on the calibration dates; scores before and after.
+**Conformal:** coverage and mean set size at 90%, marginal and per class, per date.
+
+## 6. Uncertainty and significance
+
+* Seed spread (sd and the 5 values) and a **cluster bootstrap over dates** (10 000 draws; 9 validation dates, so intervals are
+  wide and coverage may be a little short: said next to every table). The ship-level bootstrap is also shown for comparison.
+* **Pre-declared comparisons** (paired: same ships, same resampled dates; plus an exact McNemar test on correct/incorrect):
+  1. self-supervised ResNet vs ResNet from random weights
+  2. self-supervised ResNet vs ImageNet ResNet
+  3. self-supervised ResNet vs random forest (tuned equally)
+  4. small CNN vs random forest
+  5. random forest vs length rule
+  6. kNN new-vessel vs seen-vessel macro-F1 (memorisation)
+
+  Benjamini–Hochberg at 10% false discovery rate across these 6 (they are exploratory). Effect sizes with intervals are the result;
+  "significant" is secondary.
+
+## 7. Ablations (final network, validation, 5 seeds each)
+
+One change at a time from the final model: without self-supervised pretraining; median instead of absolute normalisation;
+VV only; without augmentation; without class weights; without the length head; with label smoothing 0.1 (noise robustness).
+Pipeline ablations, 3 seeds each: chip size 48 and 96 px; labels from the radius matcher instead of the Doppler-aware one; without
+the fixed-object filter.
+
+**Learning curve** with the larger data: 25%, 50%, 100% of training dates × 3 date subsets, for the self-supervised ResNet and
+the forest; a power-law fit of macro-F1 against the number of training ships, with the split-to-split spread as error bar.
+
+## 8. Labels and detection
+
+* **Label noise:** MMSIs whose class or length changes between dates; pairs near the matcher gate; confident-learning flags
+  (out-of-fold probabilities). A 100 + 100 chip manual-audit sheet is prepared for Gullo (ship-register check), giving a label
+  error rate with a binomial interval.
+* **Detector (validation dates):** precision–recall curve by sweeping CFAR k (8–16), AP, F1 at k = 12 with the 200 m match rule,
+  recall by length and by distance to shore, false alarms per 1 000 km² of sea, injection-test recall.
+* **End to end:** of all open-sea AIS ships, the share detected *and* correctly typed, and detected *and* sized within 20%.
+
+## 9. SLC pilot (exploratory, decides whether SLC is worth a full download)
+
+10 SLC images on dates that already have GRD (7 training, 3 validation; none sealed). For every AIS-paired ship in them,
+chips are cut from both products, so the **same ships** are compared.
+
+* Inputs: GRD σ0 chips (10 m) vs SLC chips (single-look complex, ~2.3 m range × 14 m azimuth; intensity, plus phase-derived
+  features: sub-look coherence and the spread of the azimuth spectrum).
+* Model: random forest on each product's hand-made features (one family, so the difference is the data), plus the self-supervised
+  ResNet fine-tuned on each.
+* Evaluation: **leave-one-date-out cross-validation over the 10 dates**, paired between products; macro-F1 and median absolute
+  percentage length error; cluster bootstrap over dates; a few ship chips side by side (GRD vs SLC) for a visual check.
+* **Decision rule, fixed now:** propose a full SLC download only if SLC improves macro-F1 by at least 0.05 with the paired 95%
+  interval above 0, or improves length error by at least 20%. Otherwise report the null result and stay with GRD.
+
+## 10. What a reviewer would still ask, and what stays open
+
+Raised now and included above: equal tuning (§3), new-vessel scores (§5), date-clustered intervals (§6), calibration (§5),
+label noise (§8), end-to-end score (§8), all models reported (§2).
+Also planned for the sealed test (protocol-v1 §7): **domain-shift measures** for the Great Belt reported next to its scores
+(class mix, length distribution, sea σ0 level, incidence angle), and a **per-date** score table, since one stormy date can dominate.
+Still open, with reasons: nested cross-validation for the validation numbers (the validation set is separate from the tuning
+folds, so not needed); a comparison with published SAR ship-type results (OpenSARShip, xView3) is only qualitative, since their
+classes, resolution and areas differ: it will be stated as such.
+
+## 11. Changes after results
+
+(none yet)
