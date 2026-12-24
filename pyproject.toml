@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Detecting and classifying ships in satellite images (currently Sentinel-1 radar)"
 readme = "README.md"
 requires-python = ">=3.11"
+license = { file = "LICENSE" }
 dependencies = [
     "numpy",
     "scipy",

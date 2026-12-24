@@ -182,3 +182,7 @@ Every Python script starts with a description of its inputs, outputs and an exam
 
 - **Sentinel-1**: contains modified Copernicus Sentinel data (2025–2026), from the [Copernicus Data Space Ecosystem](https://dataspace.copernicus.eu).
 - **AIS**: historical data from the [Danish Maritime Authority](https://www.dma.dk/safety-at-sea/navigational-information/ais-data). No AIS records or vessel identities are published here.
+
+## Licence
+
+The code is released under the [MIT licence](LICENSE). The satellite and AIS data keep their providers' own terms.
