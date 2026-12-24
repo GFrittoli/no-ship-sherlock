@@ -2763,3 +2763,10 @@ with a 10 000-draw cluster bootstrap over dates, and appends a log line with the
 **Figure.** Four of the longest ships of 2026-08-03. Top: SLC VV intensity (dB, −25 to +10), lines = azimuth (~14 m), columns = slant
 range (~2.3 m, ~3.7 m on the ground), stretched so metres are square; the image is mirrored relative to GRD (radar geometry, not
 north-up). Bottom: the same ships in GRD VV σ0 (10 m pixels, north up). Wakes and the hull outline are sharper in SLC.
+
+## 50. `predict` in batches (scripts/train.py)
+
+`predict` now runs the model over 256 chips at a time and joins the results. The model is in eval mode (batch norm uses its stored
+statistics, dropout is off), so every chip's output is the same as before; only the GPU memory changes. Scoring all 1,588 v2
+training chips in one pass with a ResNet-18 asked for 1.55 GB more than the 6 GB card had. `run_plan_v2.sh` gained
+`RESUME_NETS=1`, which skips the ladder and CNN final runs (already done) and restarts at the ResNet runs.

@@ -51,12 +51,17 @@ DEFAULT_TEST = VALIDATION
 K = len(CLASSES)
 
 
-def predict(model, X, S, device):
-    """Class probabilities and predicted length (m) for every chip."""
+def predict(model, X, S, device, batch: int = 256):
+    """Class probabilities and predicted length (m) for every chip, in batches (eval mode, so
+    batching does not change the result; all at once ran out of GPU memory on 1,588 chips)."""
     model.eval()
+    P, L = [], []
     with torch.no_grad():
-        scores, pred_logL = model(X.to(device), S.to(device))
-    return torch.softmax(scores, 1).cpu().numpy(), np.exp(pred_logL.cpu().numpy())
+        for i in range(0, len(X), batch):
+            scores, pred_logL = model(X[i:i + batch].to(device), S[i:i + batch].to(device))
+            P.append(torch.softmax(scores, 1).cpu().numpy())
+            L.append(np.exp(pred_logL.cpu().numpy()))
+    return np.concatenate(P), np.concatenate(L)
 
 
 def train_one(seed, Xtr, Str, ytr, Ltr, Xte, Ste, yte, Lte, args, device):

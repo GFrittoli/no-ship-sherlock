@@ -23,11 +23,13 @@ best() { python -c "import json,sys; print(json.dumps(json.load(open(f'outputs/t
 targ() { python -c "import json,sys; p=json.loads(sys.argv[1]); print(f\"--lr {p['lr']} --epochs {p['epochs']} --batch {p['batch']} --length-weight {p['length_weight']}\")" "$1"; }
 
 echo "== 4. Final runs: 5 seeds, deterministic, all seeds saved =="
+if [ "${RESUME_NETS:-0}" != 1 ]; then
 python scripts/baseline_ladder.py --chips $C --calib-dates $CAL --rungs ladder_length_rule --suffix _v2
 for f in logreg logreg5 knn forest boost; do
   python scripts/baseline_ladder.py --chips $C --calib-dates $CAL --rungs ladder_$f --suffix _v2 --params "$(best $f)"
 done
 python scripts/train.py --chips $C --calib-dates $CAL --arch shipnet --tag cnn_v2 --deterministic $(targ "$(best cnn)")
+fi
 S=$(targ "$(best resnet_ssl)")
 python scripts/train.py --chips $C --calib-dates $CAL --arch resnet18_ssl --ssl-weights models/ssl_resnet18_v2_backbone.pt \
     --tag resnet18_ssl_v2 --deterministic $S
