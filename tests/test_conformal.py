@@ -1,6 +1,6 @@
 import numpy as np
 
-from straitwatch.conformal import (calibrate_length, calibrate_sets, class_scores,
+from no_ship_sherlock.conformal import (calibrate_length, calibrate_sets, class_scores,
                                    conformal_quantile, length_interval, prediction_sets)
 
 
@@ -41,7 +41,7 @@ def test_length_interval_factor():
 
 def test_dark_explain_flags():
     import pandas as pd
-    from straitwatch.dark import ambiguity_offsets, explain, first_reason
+    from no_ship_sherlock.dark import ambiguity_offsets, explain, first_reason
     assert np.isclose(ambiguity_offsets(6700.0, -2300.0, [1700.0])[0], 6700 * 1700 / 2300)
     others = pd.DataFrame({"x": [0.0, 5000.0, 20000.0], "y": [0.0, 0.0, 20000.0],
                            "peak_db": [70.0, 50.0, 50.0], "n_pixels": [100, 10, 10]})

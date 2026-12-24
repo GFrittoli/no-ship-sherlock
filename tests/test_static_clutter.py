@@ -1,6 +1,6 @@
 import pandas as pd
 
-from straitwatch.static_clutter import flag_static
+from no_ship_sherlock.static_clutter import flag_static
 
 
 def test_turbine_seen_in_every_scene_is_static_ship_is_not():

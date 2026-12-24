@@ -3,9 +3,9 @@ import pandas as pd
 import pytest
 from pyproj import Transformer
 
-from straitwatch.detect import match_ais
-from straitwatch.doppler import KNOT
-from straitwatch.doppler_match import (
+from no_ship_sherlock.detect import match_ais
+from no_ship_sherlock.doppler import KNOT
+from no_ship_sherlock.doppler_match import (
     MatchParams, ais_state, fit_noise_model, match_ais_doppler, predict,
 )
 

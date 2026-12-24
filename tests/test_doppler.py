@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from straitwatch.doppler import (
+from no_ship_sherlock.doppler import (
     KNOT, azimuth_shift_from_fm_rate, azimuth_unit, decompose_offset,
     predicted_azimuth_shift, radial_velocity, radial_velocity_from_shift, range_unit,
     ship_velocity, slant_range,

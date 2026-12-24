@@ -1,14 +1,18 @@
-data/
+# Credentials, data and results are never committed
 .env
-__pycache__/
-*.pyc
-.ipynb_checkpoints/
-mlruns/
+data/
 outputs/
+models/
+logs/
 *.tif
 *.SAFE/
-.venv/
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
 *.egg-info/
-logs/
+.venv/
+# Local notes
+lessons/
 *.swp
-models/

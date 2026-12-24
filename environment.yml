@@ -1,4 +1,4 @@
-name: straitwatch
+name: no-ship-sherlock
 channels:
   - conda-forge
 dependencies:
@@ -6,22 +6,13 @@ dependencies:
   - numpy
   - scipy
   - pandas
-  - polars
   - pyarrow
   - scikit-learn
   - matplotlib
-  - seaborn
-  - jupyterlab
-  - ipykernel
   - rasterio
-  - geopandas
   - shapely
   - pyproj
-  - xarray
-  - rioxarray
-  - websockets
   - python-dotenv
-  - tqdm
   - pytest
   - pip
   - pip:

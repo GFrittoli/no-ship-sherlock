@@ -4,8 +4,13 @@
 which only touch data preparation for the Great Belt and the SLC pilot). Nothing in the code was changed by this audit:
 every fix below is a proposal.*
 
-This document checks the project against the standards a reviewer at an ML venue, or a hiring panel for an ML research
-scientist role, would apply. It uses three published checklists as the yardstick:
+*Later edits (2026-12-24): wording and names only. Findings, numbers and recommendations are unchanged. The document describes the
+repository as it was at that commit: "math.md" is now `docs/methods.md` and `docs/results.md` (section numbers refer to the old file), and
+scripts have moved into subfolders of `scripts/`. Most P0 and several P1 items have since been addressed by
+[evaluation-protocol.md](evaluation-protocol.md) and [experiment-plan-v2.md](experiment-plan-v2.md).*
+
+This document checks the project against the standards a reviewer at an ML venue would apply. It uses three published
+checklists as the yardstick:
 
 * **REFORMS** (Kapoor et al., *Science Advances* 2024): 32 items for ML-based science, grouped into study goals,
   computational reproducibility, data quality, preprocessing, modelling, **leakage**, metrics and uncertainty, and
@@ -15,8 +20,7 @@ scientist role, would apply. It uses three published checklists as the yardstick
 * **The ML Code Completeness Checklist** (Papers with Code, 2020): dependencies, training code, evaluation code,
   pretrained models, and a README with a results table and the commands that reproduce it.
 
-It is written for a reader who knows physics and statistics but not ML conventions, so each term is defined where it
-first appears, usually with the physics analogue.
+Each term is defined where it first appears, usually with a physics analogue.
 
 ---
 
@@ -53,7 +57,7 @@ Further gaps of lower severity: no documented hyperparameter-tuning protocol (th
 that is now a test date, and the run-1 learning rate and epochs on a date that is now a test date); no correction for
 multiple comparisons; no audit of AIS label noise; no calibration metrics; no data card or model card; no run manifest
 (git commit, data hash, environment) attached to results; no deterministic-mode switch; and no pre-registered protocol
-for the Great Belt and Messina evaluations.
+for the Great Belt and later evaluations in other straits.
 
 **The single most urgent action** is to **seal a new test set now**, before anyone looks at the 48 Sentinel-1 scenes
 that are being downloaded. Once any model has been scored on them, they cannot be used as a clean test set either.
@@ -81,7 +85,7 @@ that are being downloaded. Once any model has been scored on them, they cannot b
 | 17 | P2 | Data card and model card | ✗ | `docs/data-card.md`, `docs/model-card.md` (templates in §8) | ½ day |
 | 18 | P2 | ML Code Completeness | ◐ (3 of 5) | README with results table + exact commands; release weights (e.g. GitHub release) | ½ day |
 | 19 | P2 | Leakage unit tests | ✗ | Tests that fail if any date or (optionally) MMSI is in two splits | 1 h |
-| 20 | P2 | Pre-registration for Great Belt and Messina | ✗ | Template in §9; tag in git before running | 2 h |
+| 20 | P2 | Pre-registration for the Great Belt and other straits | ✗ | Template in §9; tag in git before running | 2 h |
 
 ✗ missing, ◐ partial, ✓ done.
 
@@ -122,7 +126,7 @@ How big is it here? The bootstrap standard error of balanced accuracy on 198 shi
 For *N* independent, equally good models, the expected maximum is roughly the mean plus σ·E[max of N standard
 normals], which is +1.5σ for N = 10 and +2σ for N = 25, i.e. **+5 to +7 points**. The real bias is smaller, because the
 models are scored on the same ships and their errors are correlated (the paired comparison exploits exactly that), but
-it is not zero, and it cannot be computed after the fact. A lesson figure (L15b, Figure 15b.1) simulates this.
+it is not zero, and it cannot be computed after the fact.
 
 ### What the project did
 
@@ -137,7 +141,7 @@ it is not zero, and it cannot be computed after the fact. A lesson figure (L15b,
   "The same test dates are used for every experiment, so runs can be compared" (`scripts/train.py` docstring).
 * `train_one` evaluates the test set **every epoch** and the training-curve plot shows test accuracy per epoch.
   Even without early stopping, a curve like this invites choosing the number of epochs by looking at test.
-* The CFAR threshold `k = 12` "was tuned on the 2026-11-20 Øresund scene" (`src/straitwatch/detect.py`), and
+* The CFAR threshold `k = 12` "was tuned on the 2026-11-20 Øresund scene" (`src/no_ship_sherlock/detect.py`), and
   2026-11-20 is a November test date. The Doppler matcher's noise model was fitted on 11 scenes that include it.
   These affect which ships become labelled examples rather than the classifier directly, so the effect is small, but
   it is still a test date used for tuning.
@@ -173,7 +177,7 @@ Leakage means the test examples are not independent of the training examples in 
 requires. The project's deployment is "a different strait", where **every ship is new**. A date-based split
 guarantees new images but not new ships. A regular ferry crossing the Øresund on 25 training dates and 6 test dates
 lets a model score points by recognising that ferry's particular radar signature, which does not transfer.
-In a simulation (lesson L15b, Figure 15b.2), a pure memoriser (1-nearest-neighbour) scores about 63% balanced accuracy
+In a simulation, a pure memoriser (1-nearest-neighbour) scores about 63% balanced accuracy
 with a date split when 15% of ships are repeat visitors, against 50% on genuinely new ships.
 
 The project already knows this argument (math.md §19 uses it to justify splitting by date rather than at random), but
@@ -271,7 +275,7 @@ more seen ships would make the prediction sets too small on new ships.
 
 ### The issue
 
-`straitwatch.evaluate.summarise` and `scripts/paired_compare.py` resample **ships** independently. The bootstrap is
+`no_ship_sherlock.evaluate.summarise` and `scripts/paired_compare.py` resample **ships** independently. The bootstrap is
 valid only if the resampled units are independent and identically distributed. Here two kinds of dependence exist:
 
 * **Date clustering.** All ships on one date share wind, sea state, incidence angle and the satellite's orbit. If
@@ -280,7 +284,7 @@ valid only if the resampled units are independent and identically distributed. H
 
 With positive within-cluster correlation, the effective sample size is smaller than 198 (Kish design effect
 1 + (m − 1)ρ for clusters of size m and intra-cluster correlation ρ), so the intervals are too narrow and paired
-differences look more significant than they are. Lesson L15b, Figure 15b.3 simulates 9 dates of 22 ships: the naive 95%
+differences look more significant than they are. In a simulation of 9 dates of 22 ships, the naive 95%
 bootstrap covers the truth about 80% of the time; resampling whole dates brings it to about 88–90% (still a little
 short, because 9 clusters is very few).
 
@@ -528,7 +532,7 @@ computed. The tag's timestamp is the pre-registration.
 
 MMSI policy: report *all*, *new-vessel* and *seen-vessel* scores; the headline is *new-vessel*.
 
-**Pre-registration template (Great Belt; same structure for Messina)**
+**Pre-registration template (Great Belt; same structure for any other strait)**
 
 1. *Question*: does the frozen Øresund model keep its validation performance in an unseen strait?
 2. *Frozen artefacts*: model weights SHA-256, code commit, pipeline configs (CFAR *k*, matcher, chip size).
@@ -540,9 +544,9 @@ MMSI policy: report *all*, *new-vessel* and *seen-vessel* scores; the headline i
    coverage ≥ 85%; H3: detection recall for ships > 50 m ≥ 80%.
 6. *Statistics*: cluster bootstrap by date (10 000 resamples), Holm correction across H1–H3.
 7. *What happens if a hypothesis fails*: report it; any fix is new exploratory work and needs a new sealed test.
-8. *Messina specifics*: there is no free historical AIS archive like the Danish one, so the ground truth must be
+8. *Straits outside Denmark*: there is often no free historical AIS archive like the Danish one, so the ground truth must be
    arranged in advance (e.g. record live AIS during planned Sentinel-1 passes, or buy archived AIS), and the labelling
-   rule written down first. Expect domain shift (different traffic mix, many fast ferries, Mediterranean sea state):
+   rule written down first. Expect domain shift (different traffic mix, more fast ferries, different sea state):
    state in advance which shift measures will be reported (class mix, length distribution, σ0 sea level).
 
 ---
@@ -560,7 +564,7 @@ MMSI policy: report *all*, *new-vessel* and *seen-vessel* scores; the headline i
 | 5 Modelling (baselines, tuning, selection) | ◐ | §6, §8.3 |
 | 6 Data leakage | ✗ | §2, §3, §8.9 |
 | 7 Metrics and uncertainty | ◐ | §4, §5, §7, §8.1 |
-| 8 Generalisability and limitations | ✗ | §9 (Great Belt, Messina), model card |
+| 8 Generalisability and limitations | ✗ | §9 (Great Belt, other straits), model card |
 
 **NeurIPS checklist items most affected**: *claims match results* (the "best model" claims are validation results);
 *experimental settings/details* (splits and tuning must be fully specified); *statistical significance* (clustered
@@ -577,7 +581,7 @@ In suggested order:
 2. `scripts/split_report.py`: date/MMSI overlap report (§3).
 3. `train.py`: replace per-epoch test evaluation with validation; `--val-dates`; no test scoring inside training.
 4. `scripts/evaluate_test.py`: frozen-model evaluation with a test-access log.
-5. `straitwatch/evaluate.py`: full metric suite (§5), cluster bootstrap by date with optional vessel level (§4),
+5. `no_ship_sherlock/evaluate.py`: full metric suite (§5), cluster bootstrap by date with optional vessel level (§4),
    new/seen-vessel breakdown, McNemar.
 6. Detection evaluation script: PR curve over *k*, AP, F1 at 200 m, per-length recall, false alarms per km², end-to-end.
 7. `scripts/tune.py`: equal-budget random/Optuna search on validation for CNN and trees.

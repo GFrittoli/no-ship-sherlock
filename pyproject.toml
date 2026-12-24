@@ -3,11 +3,31 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "straitwatch"
+name = "no-ship-sherlock"
 version = "0.1.0"
-description = "Ship detection and classification in any sea strait from Sentinel-1 SAR"
+description = "Detecting and classifying ships in satellite images (currently Sentinel-1 radar)"
 readme = "README.md"
 requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "pyarrow",
+    "scikit-learn",
+    "matplotlib",
+    "rasterio",
+    "shapely",
+    "pyproj",
+    "python-dotenv",
+    "torch",
+    "torchvision",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

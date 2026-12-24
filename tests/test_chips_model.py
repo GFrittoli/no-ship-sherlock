@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from straitwatch.chips import class_index, cut_chip, normalise, scene_date, split_by_date, training_rows
-from straitwatch.model import ShipNet, augment, class_weights
+from no_ship_sherlock.chips import class_index, cut_chip, normalise, scene_date, split_by_date, training_rows
+from no_ship_sherlock.model import ShipNet, augment, class_weights
 
 
 def test_class_index_groups_rare_types_into_other():
@@ -68,7 +68,7 @@ def test_class_weights_favour_rare_classes():
 
 
 def test_measure_blob_bar():
-    from straitwatch.chips import measure_blob
+    from no_ship_sherlock.chips import measure_blob
     chip = np.zeros((64, 64), np.float32)
     chip[32, 22:42] = 30.0          # a 20-pixel horizontal bar, 1 pixel wide
     length, width = measure_blob(chip)
@@ -76,7 +76,7 @@ def test_measure_blob_bar():
 
 
 def test_normalise_absolute_keeps_brightness():
-    from straitwatch.chips import normalise_absolute
+    from no_ship_sherlock.chips import normalise_absolute
     a = np.full((4, 4), -15.0, np.float32)
     assert np.allclose(normalise_absolute(a, "vv"), 0) and np.allclose(normalise_absolute(a + 10, "vv"), 1)
 

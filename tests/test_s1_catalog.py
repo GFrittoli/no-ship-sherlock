@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from straitwatch.s1_catalog import build_query, footprint_wkt, parse_products
+from no_ship_sherlock.s1_catalog import build_query, footprint_wkt, parse_products
 
 AOI = {"lat_min": 55.0, "lat_max": 56.0, "lon_min": 12.0, "lon_max": 13.0}
 
@@ -46,7 +46,7 @@ def test_fetch_all_paginates(monkeypatch):
     import io
     import json
 
-    from straitwatch import s1_catalog
+    from no_ship_sherlock import s1_catalog
 
     pages = [
         {"value": [{"n": 1}, {"n": 2}], "@odata.nextLink": "http://x/page2"},

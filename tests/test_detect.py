@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from rasterio.transform import from_origin
 
-from straitwatch.detect import cfar, group_detections, match_ais, otsu_threshold, sea_mask
+from no_ship_sherlock.detect import cfar, group_detections, match_ais, otsu_threshold, sea_mask
 
 RNG = np.random.default_rng(0)
 
@@ -64,7 +64,7 @@ def test_median_composite_removes_a_ship_seen_once(tmp_path):
                            dtype="float32", transform=from_origin(0, 200, 10, 10)) as dst:
             dst.write(a, 1)
         paths.append(p)
-    from straitwatch.detect import median_composite
+    from no_ship_sherlock.detect import median_composite
 
     comp = median_composite(paths, block_rows=7)   # strips that don't divide 20
     assert comp.shape == (20, 20)

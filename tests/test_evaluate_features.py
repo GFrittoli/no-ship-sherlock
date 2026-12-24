@@ -1,7 +1,7 @@
 import numpy as np
 
-from straitwatch.evaluate import baselines, confusion, scores_of, summarise
-from straitwatch.features import FEATURE_NAMES, ship_features
+from no_ship_sherlock.evaluate import baselines, confusion, scores_of, summarise
+from no_ship_sherlock.features import FEATURE_NAMES, ship_features
 
 
 def test_scores_of_balanced_accuracy():

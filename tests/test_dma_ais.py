@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from straitwatch.dma_ais import candidate_urls, filter_day, load_config, zip_name
+from no_ship_sherlock.dma_ais import candidate_urls, filter_day, load_config, zip_name
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CONFIG = PROJECT_ROOT / "configs" / "dma_ais.toml"
@@ -78,7 +78,7 @@ def test_download_day_resumes_after_dropped_connection(tmp_path, monkeypatch):
     import urllib.request
     from datetime import date
 
-    from straitwatch import dma_ais
+    from no_ship_sherlock import dma_ais
 
     payload = bytes(range(256)) * 40  # 10,240 bytes
     calls = []
