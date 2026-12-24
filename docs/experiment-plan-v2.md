@@ -126,4 +126,9 @@ classes, resolution and areas differ: it will be stated as such.
   the version found better in vessel-grouped cross-validation (balanced accuracy 0.58 vs 0.55 linear). No change needed.
 * 2026-12-24, before any v2 result (amendment): every report gives log-loss, Brier and ECE both as trained and after the
   **prior correction** for class weights (p_k / w_k, renormalised), next to temperature scaling (§5).
+* 2026-12-24, before any SLC comparison result: the SLC features were checked on the ships of one **training** date (2026-08-03)
+  only. (a) Single-look sidelobes inflate the blob, so a pixel counts as ship only if it is also within 12 dB of the local peak.
+  (b) Sub-look intensity correlation is ~0.6 on open sea in these images (white noise gives 0, so the code is right; the data's
+  looks are not independent, likely TOPS azimuth steering and range weighting), so each ship's value minus that of a sea strip of
+  the same chip is used. Azimuth spectrum spread is dropped: TOPS steering makes it depend on the position in the burst.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
