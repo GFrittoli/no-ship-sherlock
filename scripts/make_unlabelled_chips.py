@@ -38,6 +38,7 @@ def main() -> int:
     parser.add_argument("--static-per-image", type=int, default=10)
     parser.add_argument("--sea-per-image", type=int, default=40)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--out", default="unlabelled.npz")
     args = parser.parse_args()
     rng = np.random.default_rng(args.seed)
 
@@ -69,7 +70,7 @@ def main() -> int:
             kinds.append(kind)
         print(f"  {scene[:33]}  {len(picks)} spots", flush=True)
     X = np.stack(X).astype(np.float32)
-    out = PROJECT_ROOT / "data/processed/chips/unlabelled.npz"
+    out = PROJECT_ROOT / "data/processed/chips" / args.out
     np.savez_compressed(out, X=X, date=np.array(dates), kind=np.array(kinds))
     k = pd.Series(kinds).value_counts().to_dict()
     print(f"Saved {out}: {len(X)} chips from {len(set(dates))} dates {k}")

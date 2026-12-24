@@ -108,6 +108,11 @@ Still open, with reasons: nested cross-validation for the validation numbers (th
 folds, so not needed); a comparison with published SAR ship-type results (OpenSARShip, xView3) is only qualitative, since their
 classes, resolution and areas differ: it will be stated as such.
 
-## 11. Changes after results
+## 11. Changes and clarifications
 
-(none yet)
+* 2026-12-24, before any v2 result: during tuning, the self-supervised backbone is pretrained once on the unlabelled chips of
+  **all** training dates, including the fold being scored (unlabelled, so no label leakage, but transductive). Re-pretraining per
+  fold would triple the cost. The validation and sealed dates are never in the pool.
+* 2026-12-24, before any v2 result: comparison 6 (kNN new vs seen vessels) is reported from the new/seen split of the kNN run
+  rather than as a paired test, since the two groups are different ships.
+* The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
