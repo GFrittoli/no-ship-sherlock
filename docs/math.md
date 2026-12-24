@@ -1208,3 +1208,11 @@ On the November validation ships (date-cluster bootstrap), for the old self-supe
 0.53 → 0.50, ECE 8.5% → 8.9%. For the networks the correction barely helps (unlike the linear model, where it restores the
 unweighted values), because their error is over-confidence on whichever class they pick rather than a shifted prior; temperature
 scaling, planned in v2, addresses that. Both are reported.
+
+## 38. Label smoothing
+
+With K classes and smoothing ε, the target for a ship of class y is q_k = (1 − ε)·[k = y] + ε/K. The loss is the cross-entropy
+−Σ_k q_k log p_k. With ε = 0.1 and K = 4, the true class gets 0.925 and each other class 0.025. If a label is wrong, the model is
+no longer pushed to put probability 1 on it (log p → −∞ would cost unboundedly); the largest gain from fitting it is capped, which
+limits how much a few mislabelled ships can bend the decision boundary. It also stops probabilities from going to exactly 0 or 1,
+which tends to lower log-loss and ECE.

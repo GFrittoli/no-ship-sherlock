@@ -2770,3 +2770,17 @@ north-up). Bottom: the same ships in GRD VV σ0 (10 m pixels, north up). Wakes a
 statistics, dropout is off), so every chip's output is the same as before; only the GPU memory changes. Scoring all 1,588 v2
 training chips in one pass with a ResNet-18 asked for 1.55 GB more than the 6 GB card had. `run_plan_v2.sh` gained
 `RESUME_NETS=1`, which skips the ladder and CNN final runs (already done) and restarts at the ResNet runs.
+
+## 51. Ablation switches and `scripts/run_ablations_v2.sh` (plan v2 §7)
+
+- `train.py --label-smoothing 0.1`: `CrossEntropyLoss(label_smoothing=ε)` trains towards (1 − ε) on the true class and ε/K on every
+  class, so one wrong label pulls less hard (see math.md §38). `--no-length-head` sets the length-loss weight to 0, so only the class
+  head shapes the shared layers. Both are recorded in the manifest.
+- `make_chips.py --keep-static` treats every detection as moving (fixed-object filter off); `--detections` reads another
+  detections table.
+- `detect_ships.py --variant _radius` and `process_scenes.py --variant _radius` write `detections_radius/` and
+  `detections_all_radius.csv`: the radius-matcher labels for the matcher ablation, without touching the main files.
+- `run_ablations_v2.sh` runs, one change at a time from the final self-supervised ResNet with its tuned settings: median
+  normalisation, VV only, no augmentation, no class weights, no length head, label smoothing (5 seeds); chip size 48 and 96 px,
+  fixed-object filter off, radius matcher (3 seeds); learning curve at 25% and 50% of the training dates × 3 date subsets for the
+  ResNet and the forest (100% = the final runs). A run is skipped if its `metrics.json` exists, so the script can be restarted.

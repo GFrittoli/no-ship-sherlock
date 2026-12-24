@@ -53,6 +53,10 @@ def main() -> int:
     parser.add_argument("--sealed", action="store_true",
                         help="cut ONLY the sealed test dates (for scripts/evaluate_test.py); "
                              "without it they are always left out")
+    parser.add_argument("--detections", default=None,
+                        help="ablations: another detections_all CSV (e.g. radius matcher)")
+    parser.add_argument("--keep-static", action="store_true",
+                        help="ablation: also keep detections flagged as fixed objects")
     parser.add_argument("--area", default="oresund",
                         help="strait: oresund (training) or a hold-out area from configs/dma_ais.toml")
     args = parser.parse_args()
@@ -62,7 +66,9 @@ def main() -> int:
         parser.error("--norm absolute needs calibrated chips (--source s0)")
 
     area = get_area(args.area)
-    dets = pd.read_csv(area.detections_all)
+    dets = pd.read_csv(args.detections or area.detections_all)
+    if args.keep_static:
+        dets["static"] = False
     rows = training_rows(dets)
     # Sealed test dates (configs/splits.toml) never go into a chips file used for training.
     sealed = is_sealed(rows["date"])
