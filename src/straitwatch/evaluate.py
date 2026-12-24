@@ -140,28 +140,33 @@ def length_scores(true_len, pred_len) -> dict[str, float]:
             "length_r2": float(1 - np.sum(err**2) / np.sum((true_len - true_len.mean()) ** 2))}
 
 
-def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4) -> dict[str, float]:
-    """Every scalar score of the plan for one seed (probabilistic ones only if probs given)."""
+def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4,
+                majority: int | None = None) -> dict[str, float]:
+    """Every scalar score of the plan for one seed (probabilistic ones only if probs given;
+    accuracy minus the always-majority rate if the training majority class is given)."""
     r = per_class_prf(y, pred, classes=range(n_classes))
     s = {"accuracy": float(np.mean(pred == y)),
          "balanced_accuracy": float(np.mean(r["recall"][r["support"] > 0])),
          "macro_f1": float(np.mean(r["f1"][r["support"] > 0])),
          "mcc": mcc(y, pred, n_classes), "kappa": cohen_kappa(y, pred, n_classes)}
+    if majority is not None:
+        s["accuracy_minus_majority"] = s["accuracy"] - float(np.mean(y == majority))
     if probs is not None:
         s |= {"log_loss": log_loss(y, probs), "brier": brier(y, probs), "ece": ece(y, probs)}
     return s | length_scores(true_len, pred_len)
 
 
 def summarise_full(y, true_len, preds, lens, probs=None, groups=None, n_boot: int = 2000,
-                   seed: int = 0, n_classes: int = 4):
+                   seed: int = 0, n_classes: int = 4, majority: int | None = None):
     """Like summarise() but with every score; groups -> cluster bootstrap (whole dates)."""
     probs = [None] * len(preds) if probs is None else list(probs)
-    per_seed = [full_scores(y, p, true_len, ln, pr, n_classes) for p, ln, pr in zip(preds, lens, probs)]
+    per_seed = [full_scores(y, p, true_len, ln, pr, n_classes, majority)
+                for p, ln, pr in zip(preds, lens, probs)]
     rng = np.random.default_rng(seed)
     boot = {k: [] for k in per_seed[0]}
     for _ in range(n_boot):
         i = rng.integers(0, len(y), len(y)) if groups is None else cluster_draw(rng, groups)
-        s = [full_scores(y[i], p[i], true_len[i], ln[i], None if pr is None else pr[i], n_classes)
+        s = [full_scores(y[i], p[i], true_len[i], ln[i], None if pr is None else pr[i], n_classes, majority)
              for p, ln, pr in zip(preds, lens, probs)]
         for k in boot:
             boot[k].append(np.mean([x[k] for x in s]))

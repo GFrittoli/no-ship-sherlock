@@ -61,8 +61,9 @@ better on seen than on new vessels measures memorisation.
   4. small CNN vs random forest
   5. random forest vs length rule
   6. kNN new-vessel vs seen-vessel macro-F1 (memorisation)
+  7. self-supervised ResNet vs logistic regression on five measured numbers (amendment, §11)
 
-  Benjamini–Hochberg at 10% false discovery rate across these 6 (they are exploratory). Effect sizes with intervals are the result;
+  Benjamini–Hochberg at 10% false discovery rate across these (they are exploratory). Effect sizes with intervals are the result;
   "significant" is secondary.
 
 ## 7. Ablations (final network, validation, 5 seeds each)
@@ -115,4 +116,10 @@ classes, resolution and areas differ: it will be stated as such.
   fold would triple the cost. The validation and sealed dates are never in the pool.
 * 2026-12-24, before any v2 result: comparison 6 (kNN new vs seen vessels) is reported from the new/seen split of the kNN run
   rather than as a paired test, since the two groups are different ships.
+* 2026-12-24, before any v2 result (amendment): added baseline **logistic regression on five measured numbers** (log length,
+  log width, VV and VH ship peak brightness, VV sea level; `ladder_logreg5`), with class weights, the same 12-trial tuning budget
+  and the same validation ships. Reason: in vessel-grouped cross-validation on the old training rows it already reached balanced
+  accuracy 0.55, so the networks must be shown to beat it. Added comparison 7: logreg5 vs self-supervised ResNet.
+* 2026-12-24 (amendment): every report also gives **accuracy minus the always-Cargo rate**, with the same date-cluster
+  bootstrap, since plain accuracy is not established as better than the majority rule.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.

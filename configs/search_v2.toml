@@ -16,6 +16,12 @@ script = "ladder"
 rung = "ladder_logreg"
 C = {log = [0.001, 100.0]}
 
+[family.logreg5]
+# Amendment 2026-12-24, before any trial: five measured numbers only.
+script = "ladder"
+rung = "ladder_logreg5"
+C = {log = [0.001, 100.0]}
+
 [family.knn]
 script = "ladder"
 rung = "ladder_knn"

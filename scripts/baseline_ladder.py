@@ -50,6 +50,7 @@ def rungs(seed):
     """(classifier, length regressor, which feature columns) for each rung."""
     L = [FEATURE_NAMES.index("log_length")]
     allf = list(range(len(FEATURE_NAMES)))
+    FIVE = [FEATURE_NAMES.index(n) for n in ("log_length", "log_width", "peak_vv", "peak_vh", "sea_vv")]
     return {
         "ladder_length_rule": (DecisionTreeClassifier(max_depth=2, class_weight="balanced",
                                                       random_state=seed),
@@ -66,6 +67,11 @@ def rungs(seed):
                                                         random_state=seed),
                          HistGradientBoostingRegressor(max_depth=3, learning_rate=0.05,
                                                        max_iter=200, random_state=seed), allf),
+        # Logistic regression on five measured numbers only (length, width, VV and VH ship
+        # brightness, sea level): the simplest physically interpretable model (plan v2 amendment).
+        "ladder_logreg5": (make_pipeline(StandardScaler(), LogisticRegression(
+                               class_weight="balanced", max_iter=2000, random_state=seed)),
+                           make_pipeline(StandardScaler(), LinearRegression()), FIVE),
         # k nearest neighbours on standardised features: also a memorisation probe (a ship
         # seen in training has its own earlier chips as nearest neighbours).
         "ladder_knn": (make_pipeline(StandardScaler(), KNeighborsClassifier(15)),
