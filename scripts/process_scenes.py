@@ -57,12 +57,18 @@ def main() -> int:
 
     area = get_area(args.area)
     ais_dir = area.ais_dir
+    # Images judged unusable for this area (e.g. too little coverage, scripts/process_holdout.sh).
+    excl_file = area.root / "excluded_scenes.txt"
+    excluded = set(excl_file.read_text().split()) if excl_file.exists() else set()
     frames = []
     for safe_zip in sorted((PROJECT_ROOT / "data/raw/s1").glob("*.SAFE.zip")):
         scene = safe_zip.name.removesuffix(".SAFE.zip")
         day = f"{scene[17:21]}-{scene[21:23]}-{scene[23:25]}"   # from ..._YYYYMMDDT...
         if not (ais_dir / f"aisdk-{day}.parquet").exists():
             print(f"skip {scene}: AIS for {day} not downloaded yet")
+            continue
+        if scene in excluded:
+            print(f"skip {scene}: listed in {excl_file.name}")
             continue
         print(f"\n=== {scene} ===")
         if not (area.labels / f"{scene}.csv").exists():
