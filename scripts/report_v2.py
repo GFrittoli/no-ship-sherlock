@@ -25,12 +25,12 @@ from pathlib import Path
 import numpy as np
 
 from straitwatch.chips import CLASSES
-from straitwatch.evaluate import (benjamini_hochberg, cluster_draw, full_scores, mcnemar_exact,
-                                  per_class_prf, summarise_full)
+from straitwatch.evaluate import (benjamini_hochberg, cluster_draw, ece_reference, full_scores,
+                                  mcnemar_exact, per_class_prf, summarise_full)
 from straitwatch.splits import CALIBRATION, VALIDATION
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-HEAD = ["macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "mcc", "log_loss", "log_loss_prior_corrected", "brier", "brier_prior_corrected", "ece", "ece_prior_corrected", "length_mdape",
+HEAD = ["macro_f1", "macro_f1_enough", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "mcc", "log_loss", "log_loss_prior_corrected", "brier", "brier_prior_corrected", "ece", "ece_reference", "ece_prior_corrected", "length_mdape",
         "length_median_abs_m", "length_bias_m"]
 
 
@@ -43,7 +43,7 @@ def load(tag):
 
 
 def fmt(k, s):
-    pct = k in ("macro_f1", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "length_mdape",
+    pct = k in ("macro_f1", "macro_f1_enough", "ece_reference", "balanced_accuracy", "accuracy", "accuracy_minus_majority", "length_mdape",
                 "ece", "ece_prior_corrected")
     f = (lambda v: f"{100 * v:.1f}") if pct else (lambda v: f"{v:.2f}")
     return f"{f(s['mean'])} ± {f(s['seed_sd'])} [{f(s['ci95'][0])}, {f(s['ci95'][1])}]"
@@ -100,6 +100,9 @@ def main() -> int:
                                      [ln[m] for ln in r["lens"]], probs, groups=r["date"][m],
                                      n_boot=args.bootstrap, majority=majority)
             if probs is not None:
+                ref = [ece_reference(pr) for pr in probs]
+                summ["ece_reference"] = {"mean": float(np.mean(ref)), "seed_sd": float(np.std(ref)),
+                                         "per_seed": ref, "ci95": [float(min(ref)), float(max(ref))]}
                 # Prior correction: training with class weights w_k inflates rare classes'
                 # probabilities by w_k; divide by w_k and renormalise (math.md §37).
                 pc = probs / class_w
@@ -131,21 +134,37 @@ def main() -> int:
 
     L = [f"# Validation report `{args.name}` ({len(VALIDATION)} validation dates)", "",
          "Mean over 5 seeds ± seed sd [95% cluster bootstrap over dates]; percentages for macro-F1, "
-         "balanced accuracy, accuracy, length MdAPE (median absolute % error) and ECE.", ""]
+         "balanced accuracy, accuracy, length MdAPE (median absolute % error) and ECE.",
+         "",
+         "* Intervals resample whole dates. With only 9 validation dates such intervals cover the truth about "
+         "90% of the time in simulation, not 95%: read them as roughly 90% intervals.",
+         "* The class set is fixed across bootstrap draws (draws missing a class are redrawn). "
+         "`macro_f1_enough` averages F1 over the types with at least 10 ships in that subset (listed per table).",
+         "* Class decisions are the argmax of the class-weighted model (they target balanced accuracy). "
+         "The prior correction (÷ class weight) is applied only to the probabilities for log-loss, Brier and ECE.",
+         "* `ece_reference` is the ECE a perfectly calibrated model would show on the same number of ships "
+         "(labels drawn from its own probabilities; range over seeds): an ECE near it is no evidence of miscalibration.",
+         ""]
     for sub in ("new_vessels", "all", "seen_vessels"):
         n = rep["runs"][args.tags[0]][sub]
+        meta = n["summary"]["_meta"]
+        cnt = ", ".join(f"{c} {k}" for c, k in zip(CLASSES, meta["class_counts"]))
+        enough = ", ".join(CLASSES[i] for i in meta["classes_in_macro_f1_enough"])
         L += [f"## {sub.replace('_', ' ')} ({n['n_chips']} chips, {n['n_vessels']} vessels, {n['n_dates']} dates)", "",
+              f"Ships per type: {cnt}. `macro_f1_enough` over: {enough}. "
+              f"Redrawn bootstrap draws: {100 * meta['redrawn_share']:.0f}%.", "",
               "| run | " + " | ".join(HEAD) + " |", "|---|" + "---|" * len(HEAD)]
         for t in args.tags:
             s = rep["runs"][t][sub]["summary"]
             L.append(f"| {t} | " + " | ".join(fmt(k, s[k]) if k in s else "–" for k in HEAD) + " |")
+        L += ["", f"Per type, {sub.replace('_', ' ')}: precision / recall / F1 (%)", "",
+              "| run | " + " | ".join(f"{c} ({k})" for c, k in zip(CLASSES, meta["class_counts"])) + " |",
+              "|---|" + "---|" * len(CLASSES)]
+        for t in args.tags:
+            pc = rep["runs"][t][sub]["per_class"]
+            L.append(f"| {t} | " + " | ".join(f"{100 * v['precision']:.0f} / {100 * v['recall']:.0f} / "
+                                              f"{100 * v['f1']:.0f}" for v in pc.values()) + " |")
         L.append("")
-    L += ["## Per class, all ships: precision / recall / F1 (%)", "",
-          "| run | " + " | ".join(CLASSES) + " |", "|---|" + "---|" * len(CLASSES)]
-    for t in args.tags:
-        pc = rep["runs"][t]["all"]["per_class"]
-        L.append(f"| {t} | " + " | ".join(f"{100 * v['precision']:.0f} / {100 * v['recall']:.0f} / "
-                                          f"{100 * v['f1']:.0f}" for v in pc.values()) + " |")
     if rep["comparisons"]:
         L += ["", "## Pre-declared comparisons (candidate − reference, all ships)", "",
               "| reference → candidate | Δ macro-F1 (pts) [95%] | p | Δ length MdAPE (pts) [95%] | McNemar p | BH 10% |",

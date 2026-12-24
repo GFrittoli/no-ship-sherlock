@@ -141,7 +141,7 @@ def length_scores(true_len, pred_len) -> dict[str, float]:
 
 
 def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4,
-                majority: int | None = None) -> dict[str, float]:
+                majority: int | None = None, enough=None) -> dict[str, float]:
     """Every scalar score of the plan for one seed (probabilistic ones only if probs given;
     accuracy minus the always-majority rate if the training majority class is given)."""
     r = per_class_prf(y, pred, classes=range(n_classes))
@@ -149,6 +149,9 @@ def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4,
          "balanced_accuracy": float(np.mean(r["recall"][r["support"] > 0])),
          "macro_f1": float(np.mean(r["f1"][r["support"] > 0])),
          "mcc": mcc(y, pred, n_classes), "kappa": cohen_kappa(y, pred, n_classes)}
+    if enough is not None:
+        # macro-F1 over a FIXED list of classes (those with enough ships in the whole subset)
+        s["macro_f1_enough"] = float(np.mean(r["f1"][list(enough)]))
     if majority is not None:
         s["accuracy_minus_majority"] = s["accuracy"] - float(np.mean(y == majority))
     if probs is not None:
@@ -157,16 +160,34 @@ def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4,
 
 
 def summarise_full(y, true_len, preds, lens, probs=None, groups=None, n_boot: int = 2000,
-                   seed: int = 0, n_classes: int = 4, majority: int | None = None):
-    """Like summarise() but with every score; groups -> cluster bootstrap (whole dates)."""
+                   seed: int = 0, n_classes: int = 4, majority: int | None = None,
+                   min_ships: int = 10):
+    """Like summarise() but with every score.
+
+    groups -> cluster bootstrap (whole dates). The class set is kept FIXED across draws: a
+    resample missing a class present in the full set is redrawn (otherwise macro-F1 would
+    average over 3 classes in some draws and 4 in others). "macro_f1_enough" averages F1
+    over the classes with >= min_ships ships in the full set (cut-off fixed in plan v2 §11).
+    Returns per-seed scores and the summary; summary["_meta"] gives class counts and the
+    share of redrawn resamples.
+    """
     probs = [None] * len(preds) if probs is None else list(probs)
-    per_seed = [full_scores(y, p, true_len, ln, pr, n_classes, majority)
+    counts = np.bincount(y, minlength=n_classes)
+    present = set(np.flatnonzero(counts))
+    enough = np.flatnonzero(counts >= min_ships)
+    per_seed = [full_scores(y, p, true_len, ln, pr, n_classes, majority, enough)
                 for p, ln, pr in zip(preds, lens, probs)]
     rng = np.random.default_rng(seed)
     boot = {k: [] for k in per_seed[0]}
+    redrawn = 0
     for _ in range(n_boot):
-        i = rng.integers(0, len(y), len(y)) if groups is None else cluster_draw(rng, groups)
-        s = [full_scores(y[i], p[i], true_len[i], ln[i], None if pr is None else pr[i], n_classes, majority)
+        for _try in range(100):
+            i = rng.integers(0, len(y), len(y)) if groups is None else cluster_draw(rng, groups)
+            if set(np.unique(y[i])) >= present:
+                break
+            redrawn += 1
+        s = [full_scores(y[i], p[i], true_len[i], ln[i], None if pr is None else pr[i], n_classes,
+                         majority, enough)
              for p, ln, pr in zip(preds, lens, probs)]
         for k in boot:
             boot[k].append(np.mean([x[k] for x in s]))
@@ -174,7 +195,9 @@ def summarise_full(y, true_len, preds, lens, probs=None, groups=None, n_boot: in
                           "seed_sd": float(np.std([s[k] for s in per_seed], ddof=1)) if len(per_seed) > 1 else 0.0,
                           "per_seed": [s[k] for s in per_seed],
                           "ci95": [float(np.percentile(boot[k], 2.5)), float(np.percentile(boot[k], 97.5))]}
-                      for k in boot}
+                      for k in boot} | {"_meta": {"class_counts": counts.tolist(),
+                                                  "classes_in_macro_f1_enough": enough.tolist(),
+                                                  "redrawn_share": redrawn / (n_boot + redrawn)}}
 
 
 def mcnemar_exact(correct_a, correct_b) -> dict:
@@ -196,3 +219,14 @@ def benjamini_hochberg(pvalues, q: float = 0.10) -> np.ndarray:
     out = np.zeros(m, bool)
     out[order[:k]] = True
     return out
+
+
+def ece_reference(probs, n_sim: int = 300, n_bins: int = 15, seed: int = 0) -> float:
+    """ECE a PERFECTLY calibrated model would show on this many ships: draw each label from
+    the model's own probabilities (so they are right by construction) and measure ECE.
+    With ~200 ships this floor is far from 0, so an ECE near it means "no evidence of
+    miscalibration"."""
+    rng = np.random.default_rng(seed)
+    cum = probs.cumsum(1)
+    return float(np.mean([ece((rng.random((len(probs), 1)) > cum).sum(1), probs, n_bins)
+                          for _ in range(n_sim)]))

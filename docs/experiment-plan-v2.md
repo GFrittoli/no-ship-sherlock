@@ -131,4 +131,12 @@ classes, resolution and areas differ: it will be stated as such.
   (b) Sub-look intensity correlation is ~0.6 on open sea in these images (white noise gives 0, so the code is right; the data's
   looks are not independent, likely TOPS azimuth steering and range weighting), so each ship's value minus that of a sea strip of
   the same chip is used. Azimuth spectrum spread is dropped: TOPS steering makes it depend on the position in the burst.
+* 2026-12-24, before any v2 result (amendments from a review of the evaluation code on the old validation predictions):
+  (1) the class set is fixed across bootstrap draws (a draw missing a class is redrawn; the redrawn share is reported); ship counts
+  and per-type precision / recall / F1 are printed beside every all / new / seen table; an extra **macro-F1 over the types with at
+  least 10 ships** in that subset (cut-off fixed now) is reported, labelled `macro_f1_enough`. "New vessel" means MMSI absent from the
+  model's **training** dates (calibration dates are not training). (2) Class decisions stay the argmax of the class-weighted model;
+  the prior correction is applied to probabilities only (log-loss, Brier, ECE), since it costs ~0.11 balanced accuracy as a decision
+  rule. (3) ECE is printed with `ece_reference`, the ECE of a perfectly calibrated model on the same ships (≈ 0.08 for 198 ships).
+  (4) The report states that date-cluster intervals over 9 dates cover about 90%, not 95%.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
