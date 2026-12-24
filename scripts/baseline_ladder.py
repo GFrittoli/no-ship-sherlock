@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.ensemble import RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import LinearRegression, LogisticRegression
@@ -39,6 +40,8 @@ from straitwatch.features import FEATURE_NAMES, features_from_abs_chips
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from train import DEFAULT_TEST  # noqa: E402
+from straitwatch.manifest import refuse_overwrite, write_manifest  # noqa: E402
+from straitwatch.splits import assert_not_sealed  # noqa: E402
 
 K = len(CLASSES)
 
@@ -63,7 +66,22 @@ def rungs(seed):
                                                         random_state=seed),
                          HistGradientBoostingRegressor(max_depth=3, learning_rate=0.05,
                                                        max_iter=200, random_state=seed), allf),
+        # k nearest neighbours on standardised features: also a memorisation probe (a ship
+        # seen in training has its own earlier chips as nearest neighbours).
+        "ladder_knn": (make_pipeline(StandardScaler(), KNeighborsClassifier(15)),
+                       make_pipeline(StandardScaler(), KNeighborsRegressor(15)), allf),
     }
+
+
+def set_params(clf, reg, params: dict) -> None:
+    """Apply tuned hyperparameters (scripts/tune.py) to a rung's classifier and regressor.
+
+    Keys are the estimator's own parameter names; inside a pipeline the last step is used.
+    """
+    for est in (clf, reg):
+        last = est.steps[-1][1] if hasattr(est, "steps") else est
+        ok = {k: v for k, v in params.items() if k in last.get_params()}
+        last.set_params(**ok)
 
 
 def main() -> int:
@@ -71,17 +89,27 @@ def main() -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--chips", default="chips_s0_vvvh_abs.npz")
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2, 3, 4])
-    parser.add_argument("--test-dates", nargs="+", default=DEFAULT_TEST)
+    parser.add_argument("--val-dates", "--test-dates", dest="test_dates", nargs="+",
+                        default=DEFAULT_TEST, help="validation dates (old name: --test-dates)")
     parser.add_argument("--train-dates-frac", type=float, default=1.0,
                         help="use only this fraction of the training dates (learning curve)")
     parser.add_argument("--dates-seed", type=int, default=0)
     parser.add_argument("--rungs", nargs="+", default=None, help="only these rungs")
     parser.add_argument("--suffix", default="", help="added to every output tag")
+    parser.add_argument("--params", default="{}",
+                        help='JSON of hyperparameters for the rung(s), e.g. \'{"n_estimators": 500}\'')
+    parser.add_argument("--drop-dates", nargs="*", default=[],
+                        help="dates left out completely (cross-validation folds in scripts/tune.py)")
     parser.add_argument("--calib-dates", nargs="*", default=[],
                         help="dates kept out of training and test, for scripts/conformal.py")
+    parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
 
     d = dict(np.load(PROJECT_ROOT / "data/processed/chips" / args.chips))
+    assert_not_sealed(d["date"], args.chips)
+    if args.drop_dates:
+        keep = ~np.isin(d["date"], args.drop_dates)
+        d = {k: (v[keep] if v.ndim and len(v) == len(keep) else v) for k, v in d.items()}
     F = features_from_abs_chips(d["X"], d["pols"], d["meas"])
     y, length = d["cls"], d["length"]
     test = split_by_date(d["date"], args.test_dates)
@@ -101,9 +129,13 @@ def main() -> int:
 
     for name in args.rungs or rungs(0):
         tag = name + args.suffix
+        refuse_overwrite(PROJECT_ROOT / "outputs/runs" / tag, args.overwrite)
+        write_manifest(PROJECT_ROOT / "outputs/runs" / tag, args,
+                       [PROJECT_ROOT / "data/processed/chips" / args.chips])
         preds, lens, probs, probs_ca, lens_ca = [], [], [], [], []
         for seed in args.seeds:
             clf, reg, cols = rungs(seed)[name]
+            set_params(clf, reg, json.loads(args.params))
             if name == "ladder_boost":   # its class_weight needs a recent sklearn; be explicit
                 clf.set_params(class_weight=None)
                 clf.fit(Ftr[:, cols], ytr, sample_weight=compute_sample_weight("balanced", ytr))
@@ -126,7 +158,8 @@ def main() -> int:
             np.savez(out / "calib_predictions.npz", y=y[calib], true_len=length[calib],
                      probs=np.array(probs_ca), lens=np.array(lens_ca), date=d["date"][calib],
                      mmsi=d["mmsi"][calib])
-        info = {"tag": tag, "chips": args.chips, "train_dates_frac": args.train_dates_frac,
+        info = {"tag": tag, "chips": args.chips, "params": json.loads(args.params),
+                "drop_dates": args.drop_dates, "train_dates_frac": args.train_dates_frac,
                 "calib_dates": args.calib_dates, "features": [FEATURE_NAMES[c] for c in cols],
                 "n_train": int(len(ytr)), "n_test": int(len(yte)), "test_dates": args.test_dates,
                 "seeds": args.seeds, "per_seed": per_seed, "summary": summary,

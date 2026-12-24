@@ -1176,3 +1176,22 @@ the Nov 2025–Jul 2026 images and the Great Belt, scored once after the models 
 for Cargo to 52% for Other. On the validation set the self-supervised model scores macro-F1 0.50 on new vessels (139 chips) and
 0.56 on seen ones (59 chips); the forest 0.47 and 0.45. No large memorisation gap, but the sealed test's headline will use new
 vessels only.
+
+## 36. The full metric suite (experiment plan v2)
+
+- **MCC** (Matthews correlation): with C the confusion matrix, t_k true counts, p_k predicted counts, c = Σ C_kk, s = N:
+  MCC = (c·s − Σ t_k p_k) / √((s² − Σ p_k²)(s² − Σ t_k²)). 0 for chance or a constant answer, 1 when perfect.
+- **Cohen's κ** = (p_o − p_e)/(1 − p_e): observed agreement p_o against the agreement p_e = Σ_k P(true k)·P(pred k) expected by chance.
+- **log-loss** = −mean ln p(true class); **Brier** = mean Σ_k (p_k − 1[y = k])²; both judge the probabilities, not just the top pick.
+- **ECE** (expected calibration error) = Σ_bins (n_b/N)·|accuracy_b − mean confidence_b| over 15 confidence bins.
+- **Length:** besides the median absolute error, MAE, RMSE, bias (mean signed error: negative = lengths underestimated),
+  **MdAPE** = median |error| / true length (a 10 m miss matters more on a 30 m boat), R² = 1 − Σe²/Σ(L − L̄)².
+- **Cluster bootstrap:** resample whole dates, not ships (`cluster_draw`), because ships of one date share wind, sea and orbit.
+  With only 9 validation dates these intervals are wide and may cover slightly less than 95%.
+- **McNemar (exact):** on ships where exactly one of two models is right, b = "A right, B wrong", c = the reverse; under "equally
+  good" b ~ Binomial(b + c, ½). Applied to each model's majority vote over seeds.
+- **Benjamini–Hochberg at q = 10%:** sort the m p-values; reject the k smallest, where k is the largest i with p_(i) ≤ q·i/m. It
+  controls the expected share of false discoveries among the claimed differences.
+- **Grouped cross-validation for tuning:** the training dates are split into 3 folds of whole dates; each hyperparameter trial
+  trains on 2 folds and is scored on the third, 3 times. Validation dates never take part, so validation scores stay usable for
+  comparing model families.

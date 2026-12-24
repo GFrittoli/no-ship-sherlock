@@ -1,0 +1,54 @@
+# Hyperparameter search for experiment plan v2 (docs/experiment-plan-v2.md §3).
+# Written before any trial. Equal budget per family; each trial is scored by grouped
+# 3-fold cross-validation over TRAINING dates (whole dates per fold), on macro-F1,
+# seed 0. Validation and sealed dates are never used here.
+#
+# Spec: {log = [lo, hi]} log-uniform, {uniform = [lo, hi]}, {int = [lo, hi]} inclusive,
+# {choice = [...]}.
+
+budget = 12
+folds = 3
+fold_seed = 0
+chips = "chips_s0_vvvh_abs_v2.npz"
+
+[family.logreg]
+script = "ladder"
+rung = "ladder_logreg"
+C = {log = [0.001, 100.0]}
+
+[family.knn]
+script = "ladder"
+rung = "ladder_knn"
+n_neighbors = {int = [1, 50]}
+weights = {choice = ["uniform", "distance"]}
+
+[family.forest]
+script = "ladder"
+rung = "ladder_forest"
+n_estimators = {choice = [200, 400, 800]}
+min_samples_leaf = {int = [1, 10]}
+max_features = {choice = ["sqrt", 0.5, 1.0]}
+
+[family.boost]
+script = "ladder"
+rung = "ladder_boost"
+learning_rate = {log = [0.01, 0.3]}
+max_depth = {int = [2, 6]}
+max_iter = {choice = [100, 200, 400, 600]}
+
+[family.cnn]
+script = "train"
+arch = "shipnet"
+lr = {log = [0.0001, 0.003]}
+epochs = {choice = [30, 45, 60, 90]}
+batch = {choice = [32, 64]}
+length_weight = {choice = [0.5, 1.0, 2.0]}
+
+[family.resnet_ssl]
+script = "train"
+arch = "resnet18_ssl"
+ssl_weights = "models/ssl_resnet18_v2_backbone.pt"
+lr = {log = [0.00003, 0.0003]}
+epochs = {choice = [20, 30, 45]}
+batch = {choice = [32, 64]}
+length_weight = {choice = [0.5, 1.0, 2.0]}

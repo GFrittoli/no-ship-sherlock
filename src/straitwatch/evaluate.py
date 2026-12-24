@@ -86,3 +86,108 @@ def confusion(y, preds, n_classes: int) -> np.ndarray:
     for p in preds:
         np.add.at(conf, (y, p), 1)
     return conf
+
+
+# ---------------------------------------------------------------------------
+# Full metric suite (docs/experiment-plan-v2.md §5)
+
+def mcc(y, pred, n_classes: int) -> float:
+    """Matthews correlation coefficient, multi-class (Gorodkin 2004). 0 = chance, 1 = perfect."""
+    C = np.zeros((n_classes, n_classes))
+    np.add.at(C, (y, pred), 1)
+    t, p, c, s = C.sum(1), C.sum(0), np.trace(C), C.sum()
+    den = np.sqrt((s**2 - p @ p) * (s**2 - t @ t))
+    return float((c * s - t @ p) / den) if den > 0 else 0.0
+
+
+def cohen_kappa(y, pred, n_classes: int) -> float:
+    """Agreement corrected for chance: (p_observed - p_chance) / (1 - p_chance)."""
+    po = np.mean(y == pred)
+    pe = sum(np.mean(y == k) * np.mean(pred == k) for k in range(n_classes))
+    return float((po - pe) / (1 - pe)) if pe < 1 else 0.0
+
+
+def log_loss(y, probs, eps: float = 1e-7) -> float:
+    """Mean -ln p(true class): the cross-entropy on held-out ships."""
+    return float(-np.mean(np.log(np.clip(probs[np.arange(len(y)), y], eps, 1))))
+
+
+def brier(y, probs) -> float:
+    """Mean squared distance between the probability vector and the one-hot truth."""
+    onehot = np.eye(probs.shape[1])[y]
+    return float(np.mean(np.sum((probs - onehot) ** 2, 1)))
+
+
+def ece(y, probs, n_bins: int = 15) -> float:
+    """Expected calibration error: sum over confidence bins of (share of ships) x |accuracy - confidence|."""
+    conf, pred = probs.max(1), probs.argmax(1)
+    edges = np.linspace(0, 1, n_bins + 1)
+    e = 0.0
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        m = (conf > lo) & (conf <= hi)
+        if m.any():
+            e += m.mean() * abs((pred[m] == y[m]).mean() - conf[m].mean())
+    return float(e)
+
+
+def length_scores(true_len, pred_len) -> dict[str, float]:
+    err = pred_len - true_len
+    return {"length_median_abs_m": float(np.median(np.abs(err))),
+            "length_mae_m": float(np.mean(np.abs(err))),
+            "length_rmse_m": float(np.sqrt(np.mean(err**2))),
+            "length_bias_m": float(np.mean(err)),
+            "length_mdape": float(np.median(np.abs(err) / true_len)),
+            "length_r2": float(1 - np.sum(err**2) / np.sum((true_len - true_len.mean()) ** 2))}
+
+
+def full_scores(y, pred, true_len, pred_len, probs=None, n_classes: int = 4) -> dict[str, float]:
+    """Every scalar score of the plan for one seed (probabilistic ones only if probs given)."""
+    r = per_class_prf(y, pred, classes=range(n_classes))
+    s = {"accuracy": float(np.mean(pred == y)),
+         "balanced_accuracy": float(np.mean(r["recall"][r["support"] > 0])),
+         "macro_f1": float(np.mean(r["f1"][r["support"] > 0])),
+         "mcc": mcc(y, pred, n_classes), "kappa": cohen_kappa(y, pred, n_classes)}
+    if probs is not None:
+        s |= {"log_loss": log_loss(y, probs), "brier": brier(y, probs), "ece": ece(y, probs)}
+    return s | length_scores(true_len, pred_len)
+
+
+def summarise_full(y, true_len, preds, lens, probs=None, groups=None, n_boot: int = 2000,
+                   seed: int = 0, n_classes: int = 4):
+    """Like summarise() but with every score; groups -> cluster bootstrap (whole dates)."""
+    probs = [None] * len(preds) if probs is None else list(probs)
+    per_seed = [full_scores(y, p, true_len, ln, pr, n_classes) for p, ln, pr in zip(preds, lens, probs)]
+    rng = np.random.default_rng(seed)
+    boot = {k: [] for k in per_seed[0]}
+    for _ in range(n_boot):
+        i = rng.integers(0, len(y), len(y)) if groups is None else cluster_draw(rng, groups)
+        s = [full_scores(y[i], p[i], true_len[i], ln[i], None if pr is None else pr[i], n_classes)
+             for p, ln, pr in zip(preds, lens, probs)]
+        for k in boot:
+            boot[k].append(np.mean([x[k] for x in s]))
+    return per_seed, {k: {"mean": float(np.mean([s[k] for s in per_seed])),
+                          "seed_sd": float(np.std([s[k] for s in per_seed], ddof=1)) if len(per_seed) > 1 else 0.0,
+                          "per_seed": [s[k] for s in per_seed],
+                          "ci95": [float(np.percentile(boot[k], 2.5)), float(np.percentile(boot[k], 97.5))]}
+                      for k in boot}
+
+
+def mcnemar_exact(correct_a, correct_b) -> dict:
+    """Exact McNemar test on ships where exactly one of two models is right (two-sided binomial)."""
+    from scipy.stats import binomtest
+    b = int(np.sum(correct_a & ~correct_b))
+    c = int(np.sum(~correct_a & correct_b))
+    p = binomtest(b, b + c, 0.5).pvalue if b + c else 1.0
+    return {"a_right_b_wrong": b, "a_wrong_b_right": c, "p": float(p)}
+
+
+def benjamini_hochberg(pvalues, q: float = 0.10) -> np.ndarray:
+    """True where a hypothesis is rejected at false-discovery rate q."""
+    p = np.asarray(pvalues, float)
+    order = np.argsort(p)
+    m = len(p)
+    passed = p[order] <= q * (np.arange(1, m + 1) / m)
+    k = np.max(np.flatnonzero(passed)) + 1 if passed.any() else 0
+    out = np.zeros(m, bool)
+    out[order[:k]] = True
+    return out

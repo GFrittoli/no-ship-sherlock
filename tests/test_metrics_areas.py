@@ -30,3 +30,15 @@ def test_cluster_draw_keeps_whole_groups():
     for g in set(groups[i]):
         # every drawn group appears with all its members, a whole number of times
         assert np.sum(groups[i] == g) % np.sum(groups == g) == 0
+
+
+def test_full_metric_suite_known_values():
+    from straitwatch.evaluate import benjamini_hochberg, brier, ece, mcc, mcnemar_exact
+    y = np.array([0, 1, 2, 3] * 5)
+    assert np.isclose(mcc(y, y, 4), 1.0)
+    assert abs(mcc(y, np.zeros_like(y), 4)) < 1e-9
+    onehot = np.eye(4)[y]
+    assert brier(y, onehot) == 0 and ece(y, onehot) == 0
+    r = mcnemar_exact(np.array([True] * 10 + [False] * 2), np.array([False] * 10 + [True] * 2))
+    assert r["a_right_b_wrong"] == 10 and r["p"] < 0.05
+    assert list(benjamini_hochberg([0.001, 0.04, 0.5], q=0.1)) == [True, True, False]

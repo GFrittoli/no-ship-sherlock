@@ -41,6 +41,7 @@ from torch import nn  # noqa: E402
 from straitwatch.chips import CLASSES, split_by_date  # noqa: E402
 from straitwatch.evaluate import baselines as simple_rules, confusion, scores_of, summarise  # noqa: E402
 from straitwatch.model import ResNetShip, ShipNet, augment, class_weights  # noqa: E402
+from straitwatch.manifest import make_deterministic, refuse_overwrite, write_manifest  # noqa: E402
 from straitwatch.splits import VALIDATION, assert_not_sealed  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,8 @@ def predict(model, X, S, device):
 
 
 def train_one(seed, Xtr, Str, ytr, Ltr, Xte, Ste, yte, Lte, args, device):
+    if args.deterministic:
+        make_deterministic(seed)
     torch.manual_seed(seed)
     np.random.seed(seed)
     if args.arch == "shipnet":
@@ -158,7 +161,15 @@ def main() -> int:
     parser.add_argument("--calib-dates", nargs="*", default=[],
                         help="dates kept out of training AND test: the model's answers on them "
                              "calibrate the uncertainty (scripts/conformal.py)")
+    parser.add_argument("--deterministic", action="store_true",
+                        help="identical numbers on rerun (slower GPU kernels)")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="allow reusing an existing --tag (scratch runs only)")
     args = parser.parse_args()
+    refuse_overwrite(PROJECT_ROOT / "outputs/runs" / args.tag, args.overwrite)
+    write_manifest(PROJECT_ROOT / "outputs/runs" / args.tag, args,
+                   [PROJECT_ROOT / "data/processed/chips" / args.chips]
+                   + ([PROJECT_ROOT / args.ssl_weights] if args.arch == "resnet18_ssl" else []))
 
     d = dict(np.load(PROJECT_ROOT / "data/processed/chips" / args.chips))
     keep = ~np.isin(d["date"], args.drop_dates)

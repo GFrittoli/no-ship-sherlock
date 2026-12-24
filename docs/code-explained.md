@@ -2720,3 +2720,21 @@ mean/sd of the scalars, the chips file), everything needed to rebuild the model 
 contains only sealed dates; the model was not already scored on that set (`outputs/test_access_log.jsonl`, unless `--force`, which is
 itself logged). It predicts in batches of 256, scores all ships, new vessels (MMSI not in the model's training chips) and seen vessels
 with a 10 000-draw cluster bootstrap over dates, and appends a log line with the commit and the SHA-256 of every weight file.
+
+## 48. Plan v2 tooling: metric suite, manifests, tuning, report
+
+- `evaluate.py`: `mcc`, `cohen_kappa`, `log_loss` (`np.clip` keeps ln away from 0), `brier` (`np.eye(K)[y]` builds one-hot rows),
+  `ece` (bins of the top probability), `length_scores`, `full_scores` (all of them for one seed), `summarise_full` (seed mean, sd,
+  per-seed values and a bootstrap that can resample dates), `mcnemar_exact` (`scipy.stats.binomtest`), `benjamini_hochberg`.
+- `manifest.py`: `write_manifest` stores the git commit, whether `src/ scripts/ configs/` differ from it (and the diff itself),
+  SHA-256 of the data files (read in 1 MB blocks so big files don't fill RAM) and of every config, the arguments and versions.
+  `make_deterministic` seeds Python, NumPy and PyTorch and asks PyTorch for deterministic GPU kernels. `refuse_overwrite` stops a
+  run whose tag already has results. `train.py` and `baseline_ladder.py` call all three (`--deterministic`, `--overwrite`).
+- `baseline_ladder.py`: new `ladder_knn` rung (standardised features, k neighbours); `--params '{json}'` sets hyperparameters on
+  the last step of each estimator (`get_params()` tells which names it accepts); `--drop-dates`; refuses sealed dates.
+- `tune.py`: reads `configs/search_v2.toml`; `sample` draws one value per hyperparameter (log-uniform: uniform in ln); all 12 trials
+  are drawn up front, so an interrupted search resumes with the same trials; each trial runs the family's script on 3 date folds
+  (`--val-dates` = the fold, `--drop-dates` = validation + calibration), averages macro-F1, logs a line in
+  `outputs/tuning/<family>.jsonl`, and deletes the fold runs.
+- `report_v2.py`: every score for all / new / seen vessels, per class, and the paired comparisons (same resampled dates for both
+  models), with McNemar and the BH decision, into `outputs/runs/report_<name>.md/.json`.
