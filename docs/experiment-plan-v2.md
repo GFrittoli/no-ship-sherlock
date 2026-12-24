@@ -139,4 +139,15 @@ classes, resolution and areas differ: it will be stated as such.
   the prior correction is applied to probabilities only (log-loss, Brier, ECE), since it costs ~0.11 balanced accuracy as a decision
   rule. (3) ECE is printed with `ece_reference`, the ECE of a perfectly calibrated model on the same ships (≈ 0.08 for 198 ships).
   (4) The report states that date-cluster intervals over 9 dates cover about 90%, not 95%.
+* 2026-12-24, before any v2 result had been seen (only tuning-fold scores on training dates existed), on the sealed-test report;
+  the frozen hypotheses and their verdict rules in docs/evaluation-protocol.md are unchanged, these are additions to the report:
+  (1) **Power of H1.** The test report will state the smallest true macro-F1 difference H1 can detect with 80% power, from the
+  paired bootstrap SE on the test set itself (old validation noise suggests SE ≈ 0.024 over 19 dates, i.e. ≈ 0.067 at α = 0.05 and
+  ≈ 0.08 at the strictest Holm level α = 0.0125). A non-significant H1 will be reported as "no difference larger than that excluded",
+  never as "no difference". (2) **H2 interval.** Beside the frozen point-estimate verdict (Great Belt ≥ validation − 0.05), the report
+  gives the paired-by-model drop (validation − Great Belt) with its 95% bootstrap interval (dates resampled independently in each set)
+  and the chance that a model that did not get worse fails the rule. Checked: the Great Belt sealed set has **15** usable dates
+  (2025-12: 3, 2026-02: 3, 2026-04: 5, 2026-06: 4; coverage ≥ 0.6 with AIS), not 19, so its intervals are wider than the estimate above.
+  (3) **Fold order.** No code uses StratifiedGroupKFold or a single fixed fold: scripts/tune.py partitions training dates at random
+  (seeded) into 3 folds and every trial is scored by the mean over all 3.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
