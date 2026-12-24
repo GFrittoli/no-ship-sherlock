@@ -2784,3 +2784,39 @@ training chips in one pass with a ResNet-18 asked for 1.55 GB more than the 6 GB
   normalisation, VV only, no augmentation, no class weights, no length head, label smoothing (5 seeds); chip size 48 and 96 px,
   fixed-object filter off, radius matcher (3 seeds); learning curve at 25% and 50% of the training dates × 3 date subsets for the
   ResNet and the forest (100% = the final runs). A run is skipped if its `metrics.json` exists, so the script can be restarted.
+
+## 52. `scripts/calibration_v2.py`: temperature scaling
+
+- `scale(p, T)`: log-probabilities divided by T, then softmax again (subtracting the row maximum first keeps `exp` from overflowing).
+  Dividing every logit by the same T keeps their order, so the predicted class never changes.
+- `fit_T`: `minimize_scalar` over log T in [−3, 3] (T between 0.05 and 20, always positive) minimising the log-loss on the
+  calibration dates, once per seed. The validation dates are only used to measure the result.
+- `prior_correct` divides by the class weights (math.md §37) and renormalises; T is refitted after it.
+- `reliability`: ships are binned by confidence (probability of the predicted class); each dot is a bin's mean confidence vs its
+  accuracy; bins with fewer than 3 ships are left out.
+
+![Reliability](figures/reliability_v2.png)
+
+**Figure.** Reliability diagrams on the 196 validation ships. x: confidence (mean probability of the predicted class in the bin);
+y: share of ships in the bin whose prediction is right; dashed line: perfect calibration. Left: the self-supervised ResNet, seed 0,
+before and after temperature scaling. Right: every model after scaling. With ~20 ships per bin, each dot moves by about ±0.1 by
+chance alone.
+
+## 53. `scripts/label_noise.py`
+
+- `inconsistent`: groupby MMSI; more than one class, or (max − min) / median length > 0.2, across dates.
+- `near_gate`: the 5% of pairings with the largest `match_d2`, the matcher's squared normalised distance (math.md §20).
+- `cl_flag`: `GroupKFold(5)` by date, so a ship's probabilities come from a forest that never saw that date. The per-class threshold
+  t_k is the mean probability the forest gives class k on chips labelled k; a chip labelled y is flagged when p_y < t_y and some
+  other class k has p_k ≥ t_k (math.md §39). `cl_suggested` is the most probable such class.
+- The audit sheet mixes 100 random chips (for an unbiased error rate) with up to 100 flagged ones, at most 25 per class first,
+  shuffled so the checker cannot tell which is which.
+
+## 54. `scripts/detector_sweep.py`
+
+- Re-runs detection on the 9 validation images for k = 8, 10, 14, 16 into `detections_k<k>/` (k = 12 is the main run).
+- Fixed objects: `cKDTree.query(..., distance_upper_bound=60)` returns the nearest main-run fixed spot within 60 m (∞ otherwise).
+- `distance_transform_edt(sea)` gives, for every sea pixel, the distance in pixels to the nearest land pixel; × 10 m.
+- False alarms per 1 000 km²: detections without AIS / covered sea area summed over the 9 images × 1 000.
+- End to end: each open-sea AIS ship gets the seed-averaged "right class" and "length within 20%" of its chip, or 0 if it was not
+  detected or has no chip.

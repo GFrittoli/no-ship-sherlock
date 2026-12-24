@@ -1216,3 +1216,18 @@ With K classes and smoothing ε, the target for a ship of class y is q_k = (1 �
 no longer pushed to put probability 1 on it (log p → −∞ would cost unboundedly); the largest gain from fitting it is capped, which
 limits how much a few mislabelled ships can bend the decision boundary. It also stops probabilities from going to exactly 0 or 1,
 which tends to lower log-loss and ECE.
+
+## 39. Confident learning and temperature scaling
+
+**Temperature scaling.** For logits z and T > 0, p_k(T) = exp(z_k/T) / Σ_j exp(z_j/T). T = 1 is the model; T > 1 flattens the
+distribution (less confident), T < 1 sharpens it. argmax_k z_k/T = argmax_k z_k, so accuracy and F1 are unchanged. T is the one
+parameter that minimises −Σ log p_{y_i}(T) on held-out (calibration) ships. Since the model's output is log p plus a constant
+per ship, log p can stand in for z.
+
+**Confident learning.** With out-of-sample probabilities p_i, the self-confidence threshold of class k is
+t_k = mean of p_{ik} over ships labelled k. Ship i labelled y_i is "confidently another class" if p_{iy_i} < t_{y_i} and p_{ik} ≥ t_k
+for some k ≠ y_i. Per-class thresholds matter because rare classes get lower probabilities overall. The flags depend on the
+model: a weak model flags many correct labels, so the flag rate is an upper bound on noise until the manual audit measures it.
+
+**Label error rate from the audit.** If e of the n = 100 random chips are wrong, the Clopper-Pearson 95% interval for the error rate
+is [B(0.025; e, n − e + 1), B(0.975; e + 1, n − e)], with B the Beta quantile function.
