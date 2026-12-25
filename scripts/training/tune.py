@@ -83,12 +83,13 @@ def main() -> int:
     parser.add_argument("--config", default="configs/search_v2.toml")
     args = parser.parse_args()
     cfg = tomllib.load(open(PROJECT_ROOT / args.config, "rb"))
+    tdir = PROJECT_ROOT / cfg.get("out_dir", "outputs/tuning")   # v3: outputs/tuning_v3
     fam = cfg["family"][args.family]
     d = np.load(PROJECT_ROOT / "data/processed/chips" / cfg["chips"])
     assert_not_sealed(d["date"], cfg["chips"])
     folds = folds_of(d["date"], cfg["folds"], cfg["fold_seed"])
     rng = np.random.default_rng(1000 + sorted(cfg["family"]).index(args.family))
-    log = PROJECT_ROOT / f"outputs/tuning/{args.family}.jsonl"
+    log = tdir / f"{args.family}.jsonl"
     log.parent.mkdir(parents=True, exist_ok=True)
     trials = [json.loads(line) for line in open(log)] if log.exists() else []
     planned = [sample(fam, rng) for _ in range(cfg["budget"])]   # all trials fixed up front
@@ -104,7 +105,7 @@ def main() -> int:
               f"(folds {', '.join(f'{s:.3f}' for s in scores)})", flush=True)
     best = max(trials, key=lambda r: r["macro_f1"])
     json.dump({"family": args.family, "best": best, "n_trials": len(trials), "folds": folds},
-              open(PROJECT_ROOT / f"outputs/tuning/{args.family}_best.json", "w"), indent=1)
+              open(tdir / f"{args.family}_best.json", "w"), indent=1)
     print(f"[{args.family}] best: {best['params']} macro-F1 {best['macro_f1']:.3f}")
     return 0
 

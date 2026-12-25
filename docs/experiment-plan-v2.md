@@ -163,4 +163,9 @@ classes, resolution and areas differ: it will be stated as such.
   tuning CV ranks another family first; one extra pre-declared comparison: ResNet v3 vs ResNet v2 on validation.
 * 2026-12-25, SLC pilot result: the decision rule was not met (forest arm: SLC − GRD macro-F1 −0.039 [−0.094, +0.006], length
   error 46% worse); no full SLC download. The additional data are regular GRD images.
+* 2026-12-25, before any v3 result: the v3 runs keep the **v2 self-supervised backbone** (pretrained on the v2 training dates
+  only), so the v3 − v2 comparison isolates the added labelled images; tuning restarts from scratch with the same spaces and budget
+  (configs/search_v3.toml, outputs/tuning_v3/). Each new image's raw file is replaced by its metadata after processing (approved);
+  old detections, the sea mask, validation and calibration sets are unchanged. Seen/new vessels in the v3 report are counted against
+  the v3 training set for every model, including the v2 one.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.
