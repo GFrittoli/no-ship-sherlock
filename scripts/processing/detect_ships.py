@@ -50,6 +50,9 @@ def main() -> int:
                         help="how to pair detections with AIS (default: doppler)")
     parser.add_argument("--max-dist", type=float, default=1000.0,
                         help="AIS match radius (m), --matcher radius only")
+    parser.add_argument("--variant", default="",
+                        help="ablations: write to detections<variant>/ and skip the PNG, so the main "
+                             "detections are never overwritten")
     parser.add_argument("--area", default="oresund",
                         help="strait: oresund (training) or a hold-out area from configs/dma_ais.toml")
     args = parser.parse_args()
@@ -110,7 +113,7 @@ def main() -> int:
              "%d of %d open-sea AIS ships not detected",
              rule, n_match, len(matched) - n_match, len(missed), len(sea_ships))
 
-    out_csv = area.detections / f"{args.scene}.csv"
+    out_csv = area.detections.with_name(area.detections.name + args.variant) / f"{args.scene}.csv"
     out_csv.parent.mkdir(parents=True, exist_ok=True)
     matched.to_csv(out_csv, index=False)
 
@@ -141,6 +144,8 @@ def main() -> int:
     ax.set_xlabel("UTM 33N easting (km)")
     ax.set_ylabel("UTM 33N northing (km)")
     ax.set_title(f"Ship detection (CFAR k={args.k}) vs AIS, {args.scene[17:32]} UTC")
+    if args.variant:
+        return 0
     out_png = PROJECT_ROOT / f"outputs/{args.scene}{area.suffix}_detections.png"
     fig.savefig(out_png, dpi=120, bbox_inches="tight")
     print("Saved", out_png)

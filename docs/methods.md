@@ -87,6 +87,10 @@ Class weights make the model answer as if all types were equally common, so its 
 log-loss, Brier and ECE both as trained and after dividing each probability by w_k and renormalising. Type decisions use the
 uncorrected model.
 
+**Temperature scaling** divides the logits by one number T, fitted per seed on the calibration dates by minimising the log-loss. T > 1 makes the
+model less confident. The predicted type never changes. ECE is compared with the value a perfectly calibrated model would show on the same
+number of ships, because ECE is above zero by chance on small samples.
+
 ## 8. Conformal prediction
 
 For each calibration ship the score is s = 1 − p(true type). With q the ⌈(n + 1)(1 − α)⌉-th smallest score, the set of types with
@@ -103,4 +107,5 @@ AIS of paired ships. Many small craft are not required to carry AIS, so a candid
 ## 10. SLC pilot
 
 A small pilot compares the GRD chips with single-look complex (SLC) chips of the same ships, to decide whether the finer
-SLC data are worth a full download. The decision rule was fixed in advance in [experiment-plan-v2.md](experiment-plan-v2.md) §9.
+SLC data are worth a full download. The decision rule was fixed in advance in [experiment-plan-v2.md](experiment-plan-v2.md) §9. It was not met,
+so the project stays with GRD ([results](results.md#slc-pilot)).

@@ -1,0 +1,30 @@
+{
+ "n_ships": 257,
+ "params": {
+  "lr": 0.0002187926284666406,
+  "epochs": 20,
+  "batch": 64,
+  "length_weight": 0.5
+ },
+ "GRD": {
+  "macro_f1": 0.5429228472516222,
+  "balanced_accuracy": 0.5697731984281692,
+  "accuracy": 0.601815823605707,
+  "length_mdape": 0.18386568062471384
+ },
+ "SLC": {
+  "macro_f1": 0.54057901594774,
+  "balanced_accuracy": 0.5674426365737979,
+  "accuracy": 0.6044098573281453,
+  "length_mdape": 0.18632425184797163
+ },
+ "SLC_minus_GRD": {
+  "macro_f1": -0.00234383130388216,
+  "macro_f1_ci95": [
+   -0.03792798531538234,
+   0.035866104121008824
+  ],
+  "length_relative_improvement": -0.013371561320766303,
+  "decision_rule_met": false
+ }
+}

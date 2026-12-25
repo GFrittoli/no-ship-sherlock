@@ -48,12 +48,17 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 K = len(CLASSES)
 
 
-def predict(model, X, S, device):
-    """Class probabilities and predicted length (m) for every chip."""
+def predict(model, X, S, device, batch: int = 256):
+    """Class probabilities and predicted length (m) for every chip, in batches (eval mode, so
+    batching does not change the result; all at once ran out of GPU memory on 1,588 chips)."""
     model.eval()
+    P, L = [], []
     with torch.no_grad():
-        scores, pred_logL = model(X.to(device), S.to(device))
-    return torch.softmax(scores, 1).cpu().numpy(), np.exp(pred_logL.cpu().numpy())
+        for i in range(0, len(X), batch):
+            scores, pred_logL = model(X[i:i + batch].to(device), S[i:i + batch].to(device))
+            P.append(torch.softmax(scores, 1).cpu().numpy())
+            L.append(np.exp(pred_logL.cpu().numpy()))
+    return np.concatenate(P), np.concatenate(L)
 
 
 def train_one(seed, Xtr, Str, ytr, Ltr, Xte, Ste, yte, Lte, args, device):
@@ -70,7 +75,7 @@ def train_one(seed, Xtr, Str, ytr, Ltr, Xte, Ste, yte, Lte, args, device):
             model.backbone.load_state_dict(torch.load(PROJECT_ROOT / args.ssl_weights))
         model = model.to(device)
     w = class_weights(ytr.numpy(), K).to(device) if args.class_weights else None
-    ce = nn.CrossEntropyLoss(weight=w)
+    ce = nn.CrossEntropyLoss(weight=w, label_smoothing=args.label_smoothing)
     huber = nn.SmoothL1Loss()
     if args.arch in ("resnet18_imagenet", "resnet18_ssl"):
         # Fine-tuning: the pretrained layers move slowly (they already know useful
@@ -94,7 +99,7 @@ def train_one(seed, Xtr, Str, ytr, Ltr, Xte, Ste, yte, Lte, args, device):
             # so the measured numbers go in unchanged.
             xb = augment(Xtr[idx]) if args.augment else Xtr[idx]
             scores, pred_logL = model(xb.to(device), Str[idx].to(device))
-            loss = ce(scores, ytr[idx].to(device)) + args.length_weight * huber(
+            loss = ce(scores, ytr[idx].to(device)) + (args.length_weight if args.length_head else 0.0) * huber(
                 pred_logL, Ltr[idx].to(device))
             opt.zero_grad()
             loss.backward()
@@ -146,6 +151,10 @@ def main() -> int:
     parser.add_argument("--bootstrap", type=int, default=2000)
     parser.add_argument("--no-class-weights", dest="class_weights", action="store_false",
                         help="plain cross-entropy (every ship counts the same)")
+    parser.add_argument("--label-smoothing", type=float, default=0.0,
+                        help="ablation: soften the one-hot targets (robustness to label noise)")
+    parser.add_argument("--no-length-head", dest="length_head", action="store_false",
+                        help="ablation: train the class head only (length loss weight 0)")
     parser.add_argument("--no-augment", dest="augment", action="store_false",
                         help="no random rotations/mirrors during training")
     parser.add_argument("--train-dates-frac", type=float, default=1.0,
@@ -278,6 +287,7 @@ def main() -> int:
     json.dump({"tag": args.tag, "chips": args.chips, "holdout_chips": args.holdout,
                "holdout_summary": holdout, "class_weights": args.class_weights,
                "augment": args.augment, "train_dates_frac": args.train_dates_frac,
+               "label_smoothing": args.label_smoothing, "length_head": args.length_head,
                "calib_dates": args.calib_dates, "arch": args.arch, "layers": int(X.shape[1]),
                "scalars": int(S.shape[1]), "n_train": int(len(ytr)), "n_test": int(len(yte)),
                "test_dates": args.test_dates, "seeds": args.seeds, "epochs": args.epochs,

@@ -17,7 +17,7 @@ piers and boats without AIS. Yellow crosses: AIS ships that were missed (3).*
 | | |
 |---|---|
 | **Works today** | Sentinel-1 radar (GRD, 10 m pixels), in the Øresund between Denmark and Sweden |
-| **In progress** | Retraining on more images with equal tuning for every model ([plan v2](docs/experiment-plan-v2.md)); a small pilot with finer SLC radar data |
+| **Next** | Adding 65 images from before the current training period, then retraining (rules fixed in the [plan](docs/experiment-plan-v2.md), amendment of 2026-12-25) |
 | **Not done yet** | The sealed test, including the first test in a second strait (the Great Belt) |
 | **Not supported** | Optical images or other satellites |
 
@@ -25,28 +25,37 @@ The code is not tied to one place: an area is a box in [`configs/dma_ais.toml`](
 
 ## Results so far
 
-> **These are validation scores, not test scores.** They come from 9 November 2026 dates that were also used to choose between more than 20 configurations, so the best numbers are
+> **These are validation scores, not test scores.** They come from 9 November 2026 dates that were also used to compare many configurations, so the best numbers are
 > optimistic. The sealed test sets have not been scored.
 
-**Ship type and length**, first round: 998 training ships, 198 validation ships.
+**Ship type and length** ([plan v2](docs/experiment-plan-v2.md)): 1,588 training ships, 196 validation ships. Every model family got the same tuning budget; the randomly started ResNet reuses the pretrained one's settings.
 
 | model | macro-F1 (%) | balanced accuracy (%) | accuracy (%) | median length error (m) |
 |---|---|---|---|---|
-| ResNet-18, self-supervised pretraining | **53.6** [46.5, 59.2] | **55.3** [50.5, 60.9] | **61.4** [57.4, 65.1] | **9.7** [7.8, 12.1] |
-| small CNN | 50.2 [44.8, 54.6] | 51.7 [47.1, 56.2] | 56.0 [52.0, 60.3] | 16.4 [14.7, 18.3] |
-| random forest on 9 measured numbers | 47.7 [39.2, 55.2] | 48.2 [40.7, 56.3] | 56.8 [52.1, 61.5] | 11.6 [9.9, 14.7] |
-| always Cargo / always the median length | – | 25.0 | 53.5 | 28.5 |
+| ResNet-18, self-supervised pretraining | **65.1** [59.3, 70.7] | **67.2** [62.2, 72.4] | **67.7** [63.9, 71.4] | 10.9 [9.5, 13.6] |
+| small CNN | 59.2 [54.3, 64.1] | 62.2 [57.8, 66.9] | 62.4 [58.8, 66.0] | 14.3 [13.1, 15.9] |
+| ResNet-18, random start | 58.9 [50.3, 67.5] | 60.0 [52.0, 68.6] | 63.5 [56.6, 70.4] | **10.4** [9.1, 11.8] |
+| random forest on 9 measured numbers | 52.5 [44.3, 59.5] | 53.0 [45.9, 59.8] | 58.5 [53.6, 62.0] | 11.4 [9.0, 13.3] |
+| always Cargo | – | 25.0 | 54.1 | – |
 
-*Mean of 5 training seeds [95% bootstrap interval, resampling whole dates; with 9 dates, read them as roughly 90% intervals].*
+*Validation. Mean of 5 training seeds [95% bootstrap interval, resampling whole dates; with 9 dates, read them as roughly 90% intervals].*
 
-- **Length works well**: the median error is about 10 m, on ships from 10 to 270 m.
-- **Type is hard at 10 m resolution.** The best model beats chance clearly, but its lead over the random forest is not established (+6.0 points of macro-F1 [−1.1, +12.2]). Passenger ships are often taken for tankers.
-- **Detection** finds about 94% of AIS ships over 50 m, but only 23% of those under 25 m (46 images).
+- **Pretraining on unlabelled radar chips helps ship type**: +6.2 points of macro-F1 over the same network from a random start [+1.3, +12.4], and +12.6 over the random forest [+6.2, +19.6]. It does not
+  improve length. The settings were tuned for the pretrained network, which may favour it.
+- **Length works well**: the median error is about 11 m, or 11% of the ship's length. The random forest does as well as the networks.
+- **Passenger ships are not really tested.** 21 of the 22 in validation are vessels the model had already seen on other dates. On vessels never seen in training, the best model reaches 70.0% macro-F1
+  [55.0, 76.4] over the other three types.
+- **More images should still help.** The network's score is still rising with training ships, the forest's hardly.
+- **Detection** finds about 94% of AIS ships over 50 m, but only 23% of those under 25 m (46 images). On the validation dates, 57% of all open-sea AIS ships are both detected and given the right type.
+- **Finer radar data did not help.** In a pilot on 10 images, full-resolution SLC data did not beat the standard 10 m images, so the rule fixed in advance for a full download was not met.
 - **Physics check**: moving ships appear displaced along the satellite track by the Doppler effect. The measured displacement follows the theory with slope 1.02 [1.01, 1.04], and the AIS matching uses it.
 
-All models, figures and caveats: **[docs/results.md](docs/results.md)**.
+![Learning curve on validation](docs/figures/learning_curve_v2.png)
 
-**Plan v2 (validation):** *pending, results will be added here.*
+*Learning curve on validation. x: number of training ships (25%, 50% and 100% of the training dates). y: macro-F1 on the 196 validation ships, as a fraction. Blue: self-supervised ResNet; orange: random
+forest. Dots: means; bars: lowest to highest over 3 subsets of dates, or over seeds at 100%. Dashed: power-law fits; three points fix the curve exactly, so the part beyond the last dot is a rough guide.*
+
+All models, ablations, figures and caveats: **[docs/results.md](docs/results.md)**.
 
 **Sealed test:** *not scored yet, results will be added here.*
 
@@ -103,9 +112,10 @@ Frozen files keep the names in use when they were written. The package was then 
 ## Limitations
 
 - **One training area and about a year of images.** Performance elsewhere is unknown until the Great Belt test.
-- **Labels come from AIS**, which has wrong entries and misses many small boats. Detection precision is therefore a lower bound.
+- **Labels come from AIS**, which has wrong entries and misses many small boats. Detection precision is therefore a lower bound. The rate of wrong labels is not known: a manual check against a ship
+  register was prepared but not completed, because the register blocks automated lookups.
 - **The classifier is trained and scored on detected ships that have AIS**, not on every ship at sea.
-- **Small samples**: 22 passenger ships and 39 tankers in validation, so per-type scores are uncertain.
+- **Small samples**: 22 passenger ships and 38 tankers in validation, so per-type scores are uncertain.
 - **Dark candidates are unverified.** Many small craft need not carry AIS. Nothing here is suitable for enforcement decisions.
 
 ## Repository layout
@@ -113,6 +123,7 @@ Frozen files keep the names in use when they were written. The package was then 
 ```
 configs/                 areas, data splits, matcher noise model, tuning search spaces
 docs/                    methods, results, evaluation protocol, experiment plan, audit
+  reports/               the generated validation reports behind the results page
 src/no_ship_sherlock/    the library
   s1_*, slc              Sentinel-1 search, download, crop, calibration, geometry
   dma_ais, ais_match     AIS download, filtering, interpolation
@@ -127,9 +138,9 @@ scripts/
   data/                  search and download images and AIS
   processing/            images to detections matched with AIS
   matching/              Doppler check, matcher calibration and comparison
-  dataset/               labelled and unlabelled chips, split report
-  training/              pretraining, tuning, training, the full plan v2 run
-  evaluation/            reports, comparisons, the sealed test
+  dataset/               labelled and unlabelled chips, split report, label checks
+  training/              pretraining, tuning, training, the full plan v2 run, ablations
+  evaluation/            reports, comparisons, calibration, detector sweep, the sealed test
   analysis/              dark candidates, SLC pilot
 tests/                   unit tests (no data needed)
 ```
@@ -169,6 +180,7 @@ python scripts/processing/calibrate_scenes.py    # calibrated VV and VH
 
 ```bash
 bash scripts/training/run_plan_v2.sh
+bash scripts/training/run_ablations_v2.sh   # optional: ablations and learning curve
 ```
 
 Each training run writes its scores, predictions, figures and a manifest (git commit, data hashes, versions) to `outputs/runs/<tag>/`. Files there named `test_*` hold **validation** results; the name predates the
