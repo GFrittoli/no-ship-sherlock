@@ -2830,3 +2830,19 @@ and halved the recall. It now drops unpaired rows from the whole table first. Ch
 **Figure.** CFAR threshold sweep on the 9 validation images. x: recall (share of open-sea AIS ships detected); y: precision (share
 of non-fixed detections paired with AIS; a lower bound, since ships without AIS count as false alarms). Each dot is one k from 8 to 16.
 Raising k removes false alarms (12.7 → 2.9 per 1 000 km²) and loses few AIS ships (86.7% → 81.5%).
+
+## 55. `scripts/ablation_summary_v2.py`
+
+- Pipeline ablations change which ships are in the validation set (a 96 px window falls off the image more often, the radius
+  matcher pairs differently). The final model and each ablation are therefore compared on the ships both contain, matched by
+  (date, MMSI), and only where both give the ship the same label. Seeds 0–2 of the final model are used against the 3-seed ablation.
+  The difference is bootstrapped by whole dates (`cluster_draw`).
+- Learning curve: `curve_fit` of a − b·n^(−c) (bounds keep a ≤ 1 and c > 0) through 3 points (25%, 50%, 100% of the training dates).
+  Three points fit three parameters exactly, so the extrapolation to 2× the data is a rough guide, not a forecast. The bars at 25% and
+  50% are the spread over 3 date subsets; at 100% there is one subset, so the bar is the spread over seeds.
+
+![Learning curve](figures/learning_curve_v2.png)
+
+**Figure.** Learning curve. x: number of training ships (25%, 50% and 100% of the training dates); y: macro-F1 on the 196 validation
+ships (mean over seeds and date subsets; bars: min–max over subsets, over seeds at 100%). Blue: self-supervised ResNet; orange:
+random forest; dashed: power-law fits. The ResNet is still rising at the right edge; the forest is almost flat.
