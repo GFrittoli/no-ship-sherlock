@@ -150,4 +150,17 @@ classes, resolution and areas differ: it will be stated as such.
   (2025-12: 3, 2026-02: 3, 2026-04: 5, 2026-06: 4; coverage ≥ 0.6 with AIS), not 19, so its intervals are wider than the estimate above.
   (3) **Fold order.** No code uses StratifiedGroupKFold or a single fixed fold: scripts/tune.py partitions training dates at random
   (seeded) into 3 folds and every trial is scored by the mean over all 3.
+* 2026-12-25, before any download: **more training data (plan v3 data rule).** Gullo chose to add data before the sealed test.
+  (1) Window: 2024-11-01 to 2025-10-31, i.e. before the current training months; its last day is more than 30 days before the
+  first sealed date (2025-12), so no ship at anchor can link a new image to a sealed one on neighbouring days. Validation,
+  calibration and both sealed sets are unchanged; the Great Belt is not downloaded. (2) Images: every IW GRDH scene over the
+  Øresund area in that window from Sentinel-1C with area coverage ≥ 0.9 (34 scenes, March–October 2025) and from Sentinel-1A with
+  coverage ≥ 0.8 (31 scenes); 65 scenes, ~116 GB. Sentinel-1A only covers 60–82% of the area box, so after the AIS overlay a
+  scene is kept only if it covers ≥ 0.6 of the area's sea (the Great Belt rule). (3) No selection by content: all scenes are taken,
+  so passenger-rich summer dates are included without picking them by their labels. (4) All new dates are training dates. (5)
+  Retraining: chips v3 = v2 + new dates; the same equal-budget tuning (7 families × 12 trials, grouped 3-fold CV over training
+  dates), 5-seed final runs, the v2 report on the same 9 validation dates. The final model is the self-supervised ResNet unless
+  tuning CV ranks another family first; one extra pre-declared comparison: ResNet v3 vs ResNet v2 on validation.
+* 2026-12-25, SLC pilot result: the decision rule was not met (forest arm: SLC − GRD macro-F1 −0.039 [−0.094, +0.006], length
+  error 46% worse); no full SLC download. The additional data are regular GRD images.
 * The whole stage-1 sequence is scripted in `scripts/run_plan_v2.sh`.

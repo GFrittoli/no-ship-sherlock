@@ -2846,3 +2846,13 @@ Raising k removes false alarms (12.7 → 2.9 per 1 000 km²) and loses few AIS s
 **Figure.** Learning curve. x: number of training ships (25%, 50% and 100% of the training dates); y: macro-F1 on the 196 validation
 ships (mean over seeds and date subsets; bars: min–max over subsets, over seeds at 100%). Blue: self-supervised ResNet; orange:
 random forest; dashed: power-law fits. The ResNet is still rising at the right edge; the forest is almost flat.
+
+## 56. `scripts/slc_compare_cnn.py`: the ResNet arm of the SLC pilot
+
+- `slc_to_grid`: power averaged over 2 range samples, then `ndimage.zoom` (bilinear) by (azimuth spacing / 5 m, ground-range
+  spacing / 5 m) so a pixel is 5 m × 5 m on the ground; the central 128 × 128 pixels cover the same 640 m as a 64 px GRD chip.
+  Zooming linear power (not dB) keeps the mean brightness right. The same `(dB − sea reference) / 10` scaling as training follows.
+- `run`: for each date, a fresh ResNet from the self-supervised backbone is fine-tuned on the other 9 dates with the final model's
+  tuned settings (two learning rates, cosine schedule, class weights, rotations and mirrors) and predicts the held-out date.
+  `make_deterministic(seed)` before each fold makes reruns identical.
+- The decision rule and bootstrap are the same as in `slc_compare.py` (section 49).
